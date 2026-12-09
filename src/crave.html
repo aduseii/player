@@ -1373,7 +1373,7 @@ html[data-look="tv"] .tab[aria-selected="true"] .count{color:color-mix(in srgb,v
         <label class="switch"><input type="checkbox" id="setSidecar"><i></i></label></div>
       <div class="set" id="saveSubsRow" hidden><div class="d"><strong>Save downloaded subtitles next to the video</strong><span>Keeps a copy (Movie.en.srt) so it loads next time, here and in other players.</span></div>
         <label class="switch"><input type="checkbox" id="setSaveSubs"><i></i></label></div>
-      <div class="set" id="streamCacheRow" hidden><div class="d"><strong>Fast skipping on links</strong><span>Plays links through Crave's stream cache: several connections, reads ahead, keeps what it fetched. Applies to the next link you open.</span></div>
+      <div class="set" id="streamCacheRow" hidden><div class="d"><strong>Fast skipping on links</strong><span>Reads ahead over several connections and keeps recent video data in memory. Applies to the next link you open.</span></div>
         <label class="switch"><input type="checkbox" id="setStreamCache"><i></i></label></div>
       <div class="set" id="gpuRow" hidden><div class="d"><strong>Graphics card</strong><span id="gpuText">Checking…</span></div></div>
       <div class="set"><div class="d"><strong>Ambient glow</strong><span>Lights the space around the player with colours from the video.</span></div>
@@ -1621,7 +1621,7 @@ function teardown(){
   subsOn = false; $("#ccBtn").classList.remove("on");
   v.removeAttribute("src"); v.removeAttribute("crossorigin");
   try { v.load(); } catch {}
-  if (cur && cur.videoFallback && N && N.stopPlaybackFallback) N.stopPlaybackFallback().catch(() => {});
+  cur?.videoFallback?.stop();
   if (cur && cur.blobUrl) URL.revokeObjectURL(cur.blobUrl);
   ab = { a:null, b:null }; renderAB();
   tainted = false;
@@ -1688,57 +1688,133 @@ function playDirect(url, cors){
   v.src = cur?.streamId ? url + "?playback=1" : url;
   v.dataset.corsTry = cors ? "1" : "0";
 }
-async function playCompatible(me, probe, allowCopy = false){
-  if (cur !== me || !N || !N.playbackFallback || me.videoFallback ||
-      !probe || !probe.video.length || !probe.duration) return false;
-  const input = nativeInput();
-  if (!input) return false;
-  const job = me.videoFallback = { loading: true };
-  const at = v.currentTime || pendingSeek || me.videoFallbackAt;
-  me.videoFallbackAt = at;
-  const report = progress => {
-    if (cur !== me || me.videoFallback !== job) return;
-    showBanner({ id: "video", text: "Preparing a compatible video for playback…", progress, actions: [
-      { label: "Cancel", fn: () => {
-        me.videoFallback = null;
-        N.stopPlaybackFallback().catch(() => {});
-        hideBanner("video");
-        showError("Playback preparation canceled", "Open the video again to retry.");
-      } }
-    ] });
-  };
+let compatibilitySequence = 0;
+function playCompatible(me, probe){
+  if (cur !== me || !N?.readPlaybackFallback || !window.MediaSource || me.videoFallback ||
+      !probe?.video.length || !probe.duration) return false;
+  const source = nativeInput();
+  if (!source) return false;
+  const input = me.streamId ? source + "?playback=1" : source;
+  const audio = !!probe.audio.length;
+  const mime = `video/mp4; codecs="avc1.640034${audio ? ",mp4a.40.2" : ""}"`;
+  if (!MediaSource.isTypeSupported(mime)) return false;
+
+  const ms = new MediaSource();
+  const url = URL.createObjectURL(ms);
+  const job = me.videoFallback = { loading: true, ready: true, stop };
+  const track = probe.video[0];
+  let sb, timer, run, stopped = false, software = false;
+  const active = () => cur === me && me.videoFallback === job && !stopped;
+  function stop(){
+    if (stopped) return;
+    stopped = true;
+    clearInterval(timer);
+    v.removeEventListener("seeking", seek);
+    URL.revokeObjectURL(url);
+    N.stopPlaybackFallback().catch(() => {});
+  }
+  function fail(){
+    if (!active()) return;
+    job.loading = false;
+    stop();
+    hideBanner("video");
+    showError("Compatibility playback stopped", "Crave couldn't read or decode this video. Reopen it or try a fresh stream link.");
+  }
+  function seek(){
+    const t = v.currentTime;
+    if (!active() || !sb || !run) return;
+    for (let i = 0; i < sb.buffered.length; i++) {
+      if (sb.buffered.start(i) <= t && t < sb.buffered.end(i)) return;
+    }
+    if (t < run.start || Math.abs(t - run.target) > 1 || run.done) restart(t);
+  }
+  function restart(target){
+    const start = Math.max(0, Math.min(target - 0.2, probe.duration - 0.05));
+    const next = run = { id: ++compatibilitySequence, start, target, reset: true, reading: false, done: false };
+    try {
+      if (ms.readyState === "ended") sb.remove(0, ms.duration);
+      else sb.abort();
+    } catch { return fail(); }
+    N.playbackFallback({ id: next.id, input, start, duration: probe.duration, videoIndex: track.index,
+      hdr: track.transfer, codec: track.codec, tenbit: track.tenbit, w: track.w, h: track.h, audio, software })
+      .then(result => { if (active() && run === next && result) { next.started = true; next.hardware = result.hardware; pump(); } })
+      .catch(() => { if (run === next) fail(); });
+  }
+  async function pump(){
+    const r = run;
+    if (!active() || !r?.started || sb.updating || r.reading || r.done || ms.readyState !== "open") return;
+    try {
+      if (r.reset) {
+        if (sb.buffered.length) { sb.remove(0, sb.buffered.end(sb.buffered.length - 1)); return; }
+        sb.timestampOffset = r.start;
+        r.reset = false;
+      }
+      const buffered = sb.buffered;
+      const t = Math.max(r.start, v.currentTime);
+      if (buffered.length && buffered.start(0) < t - 15) { sb.remove(0, t - 10); return; }
+      if (buffered.length && buffered.end(buffered.length - 1) > t + 20) return;
+      r.reading = true;
+      const chunk = await N.readPlaybackFallback(r.id);
+      if (!active() || run !== r) return;
+      if (chunk?.data) {
+        sb.appendBuffer(new Uint8Array(chunk.data));
+      } else if (chunk?.failed && r.hardware) {
+        software = true;
+        restart(Math.max(r.target, v.currentTime));
+      } else if (chunk?.failed || !chunk || !sb.buffered.length) {
+        fail();
+      } else {
+        r.done = true;
+        ms.endOfStream();
+      }
+    } catch { if (run === r) fail(); }
+    finally { r.reading = false; }
+  }
+
   $("#errbox").hidden = true;
   $("#spinner").hidden = false;
-  report(0);
-  try {
-    const track = probe.video[0];
-    const result = await N.playbackFallback({ input, duration: probe.duration, videoIndex: track.index,
-      hdr: track.transfer, codec: track.codec, tenbit: track.tenbit, remux: allowCopy && track.copyToMp4 && !track.hdr }, report);
-    if (cur !== me || me.videoFallback !== job || !result) return true;
+  showBanner({ id: "video", text: "Starting compatibility playback…", actions: [
+    { label: "Cancel", fn: () => { stop(); job.loading = false; v.removeAttribute("src"); v.load(); hideBanner("video");
+      showError("Playback canceled", "Reopen the video to try again."); } }
+  ] });
+  pendingSeek = v.currentTime || pendingSeek || 0;
+  const initial = pendingSeek;
+  v.removeAttribute("crossorigin");
+  tainted = false;
+  v.addEventListener("seeking", seek);
+  ms.addEventListener("sourceopen", () => {
+    if (!active()) return;
+    try {
+      sb = ms.addSourceBuffer(mime);
+      ms.duration = probe.duration;
+      sb.addEventListener("updateend", pump);
+      sb.addEventListener("error", fail);
+      timer = setInterval(pump, 150);
+      restart(initial);
+    } catch { fail(); }
+  }, { once: true });
+  v.addEventListener("canplay", () => {
+    if (!active()) return;
     job.loading = false;
-    job.ready = true;
-    job.copied = result.copied;
-    pendingSeek = at;
-    v.removeAttribute("crossorigin");
-    tainted = false;
-    v.src = result.url;
     hideBanner("video");
-    applyAudioRoute();
-    hdrApply();
-    startPlayback();
-  } catch {
-    if (cur === me && me.videoFallback === job) {
-      job.loading = false;
-      hideBanner("video");
-      showError("Can't prepare this video", "Crave couldn't create a playable copy. Check that the source is accessible and there is free space, then reopen the video.");
-    }
-  }
+  }, { once: true });
+  v.src = url;
+  applyAudioRoute();
+  hdrApply();
+  startPlayback();
   return true;
 }
 
 v.addEventListener("error", async () => {
   const me = cur;
-  if (!me || me.videoFallback?.loading) return;
+  if (!me) return;
+  if (me.videoFallback) {
+    if (!v.error) return;
+    me.videoFallback.stop();
+    hideBanner("video");
+    showError("Compatibility playback stopped", "Crave couldn't decode this video.");
+    return;
+  }
   // A server without CORS headers rejects crossorigin requests; retry plainly.
   if (!me.videoFallback && me.kind === "direct" && v.dataset.corsTry === "1") {
     playDirect(me.playUrl || me.url, false);
@@ -1747,12 +1823,23 @@ v.addEventListener("error", async () => {
   }
   if (engine && !me.torrentUrl) return; // HLS/DASH report their own errors.
   const code = v.error && v.error.code;
-  if ((code === 3 || code === 4) && me.nativeProbe && (!me.videoFallback || me.videoFallback.copied)) {
-    const failedCopy = !!me.videoFallback?.copied;
-    me.videoFallback = null;
+  if (code === 2 && me.kind === "direct" && (me.networkRetries || 0) < 2) {
+    const at = v.currentTime || pendingSeek;
+    const attempt = me.networkRetries = (me.networkRetries || 0) + 1;
+    showBanner({ id: "reconnect", text: "Reconnecting to the media server…" });
+    setTimeout(() => {
+      if (cur !== me || !v.error) return;
+      pendingSeek = at;
+      playDirect(me.playUrl || me.url, false);
+      startPlayback();
+    }, 750 * attempt);
+    return;
+  }
+  hideBanner("reconnect");
+  if ((code === 3 || code === 4) && me.nativeProbe) {
     const probe = await me.nativeProbe;
     if (cur !== me || !v.error || me.videoFallback) return;
-    if (await playCompatible(me, probe, code === 4 && !failedCopy)) return;
+    if (playCompatible(me, probe)) return;
   }
   const why = code === 4 ? "The source did not return a playable video. Check the filename or whether the link is still active." :
               code === 2 ? "The network dropped while loading. Check the link and your connection." :
@@ -1852,7 +1939,14 @@ v.addEventListener("loadedmetadata", () => {
   renderMarkTicks(); renderRailIfInfo();
 });
 v.addEventListener("waiting", () => { $("#spinner").hidden = false; });
-v.addEventListener("playing", () => { $("#spinner").hidden = true; });
+v.addEventListener("playing", () => {
+  $("#spinner").hidden = true;
+  hideBanner("reconnect");
+  if (cur?.networkRetries) {
+    const me = cur;
+    setTimeout(() => { if (cur === me && !v.error && v.readyState >= 3) me.networkRetries = 0; }, 15000);
+  }
+});
 v.addEventListener("canplay", () => {
   if (cur?.videoFallback?.loading) return;
   $("#spinner").hidden = true;
@@ -2396,10 +2490,10 @@ function renderRail(){
       if (f.url) {
         const previous = cur;
         detachExt(true); resetSubs(); hideAllBanners();
-        cur = { ...previous, torrentUrl: f.url, videoFallback: null, videoFallbackAt: 0, nativeProbe: null, probe: null, audioIdx: 0 };
+        cur = { ...previous, torrentUrl: f.url, videoFallback: null, nativeProbe: null, probe: null, audioIdx: 0 };
         pendingSeek = 0;
         v.src = f.url;
-        if (previous.videoFallback) N.stopPlaybackFallback().catch(() => {});
+        previous.videoFallback?.stop();
         if (N.probe) inspectNative();
         startPlayback();
       }

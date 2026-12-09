@@ -35,12 +35,8 @@ contextBridge.exposeInMainWorld("craveNative", {
   installUpdate: () => ipcRenderer.invoke("update-install"),
   openExternal: url => ipcRenderer.invoke("open-external", url),
   onUpdate: cb => ipcRenderer.on("update", (_e, s) => cb(s)),
-  playbackFallback: (opts, onProgress) => {
-    const report = (_e, p) => onProgress(p);
-    ipcRenderer.on("playback-fallback-progress", report);
-    return ipcRenderer.invoke("playback-fallback", opts)
-      .finally(() => ipcRenderer.removeListener("playback-fallback-progress", report));
-  },
+  playbackFallback: opts => ipcRenderer.invoke("playback-fallback", opts),
+  readPlaybackFallback: id => ipcRenderer.invoke("playback-fallback-read", id),
   stopPlaybackFallback: () => ipcRenderer.invoke("playback-fallback-stop"),
   probe: input => ipcRenderer.invoke("probe", input),
   astreamStart: opts => ipcRenderer.invoke("astream-start", opts),
