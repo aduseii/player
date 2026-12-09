@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const { pathToFileURL } = require("node:url");
 const { spawn } = require("node:child_process");
+const { randomUUID } = require("node:crypto");
 
 const APP_DIR = path.join(__dirname, "app");
 const TMP = path.join(os.tmpdir(), "crave-" + process.pid);
@@ -140,7 +141,10 @@ function createWindow(){
   win.once("ready-to-show", () => win.show());
   win.webContents.on("did-finish-load", () => { if (pendingOpen.length) { win.webContents.send("open", pendingOpen); pendingOpen = []; } });
   // if the page crashes (often the graphics driver), log why and bring the window back instead of leaving it blank
+  const contentsId = win.webContents.id;
+  win.webContents.once("destroyed", () => stopPlaybackFallback(contentsId));
   win.webContents.on("render-process-gone", (_e, d) => {
+    stopPlaybackFallback(contentsId);
     crashLog("window " + d.reason + " (exit " + d.exitCode + ")");
     if (d.reason !== "clean-exit" && win && !win.isDestroyed()) setTimeout(() => { try { win.webContents.reload(); } catch {} }, 400);
   });
@@ -222,7 +226,8 @@ ipcMain.handle("folder-open", (_e, kind) => { const d = folderFor(kind); fs.mkdi
 /* ---------- audio conversion with the bundled ffmpeg ---------- */
 function ffmpegPath(){
   if (app.isPackaged) return path.join(process.resourcesPath, "ffmpeg.exe");
-  return process.env.CRAVE_FFMPEG || "ffmpeg";
+  const bundled = path.join(__dirname, "bin", "ffmpeg.exe");
+  return process.env.CRAVE_FFMPEG || (process.platform === "win32" && fs.existsSync(bundled) ? bundled : "ffmpeg");
 }
 let ffProc = null, ffCancelled = false;
 function runFF(args, duration, onProgress){
@@ -266,6 +271,90 @@ ipcMain.handle("convert-audio", async (e, { input, track, copy, duration }) => {
   throw lastErr;
 });
 ipcMain.handle("convert-cancel", () => { ffCancelled = true; if (ffProc) ffProc.kill(); });
+
+/* ---------- compatibility playback with the bundled FFmpeg ---------- */
+const playbackJobs = new Map();
+const removePlayback = file => fs.promises.rm(file, { force: true }).catch(() => {});
+function stopPlaybackFallback(senderId){
+  const job = playbackJobs.get(senderId);
+  if (!job) return;
+  playbackJobs.delete(senderId);
+  if (job.proc) job.proc.kill();
+  else void removePlayback(job.file);
+}
+
+ipcMain.handle("playback-fallback-stop", e => stopPlaybackFallback(e.sender.id));
+ipcMain.handle("playback-fallback", async ({ sender }, { input, duration, videoIndex, hdr, remux, codec, tenbit }) => {
+  // FFmpeg accepts protocol names as inputs. Only allow files and media URLs here.
+  if (typeof input !== "string" || (!path.isAbsolute(input) && !/^https?:\/\//i.test(input)) ||
+      !Number.isInteger(videoIndex) || videoIndex < 0 || !Number.isFinite(duration) || duration <= 0) {
+    throw new Error("Compatibility playback requires a video with a known duration.");
+  }
+  stopPlaybackFallback(sender.id);
+  fs.mkdirSync(TMP, { recursive: true });
+  const job = { file: path.join(TMP, `playback-${randomUUID()}.mp4`), proc: null };
+  playbackJobs.set(sender.id, job);
+  const active = () => playbackJobs.get(sender.id) === job && !sender.isDestroyed();
+  try {
+    const modes = remux ? ["copy"] : [];
+    const encoder = await hwEncoder();
+    if (!active()) return null;
+    // Keep supported SDR frames on NVIDIA hardware if the driver and input allow it.
+    if (process.platform === "win32" && encoder === "h264_nvenc" && !hdr && !tenbit &&
+        ["h264", "hevc", "av1", "vp9"].includes(codec)) modes.push("cuda");
+    if (encoder) modes.push(encoder);
+    modes.push("software");
+    const sdr = ["HDR10", "HLG"].includes(hdr);
+    const filter = [
+      ...(sdr ? ["zscale=t=linear:npl=100", "format=gbrpf32le", "zscale=p=bt709",
+        "tonemap=tonemap=hable", "zscale=t=bt709:m=bt709:r=tv"] : []),
+      "scale=ceil(iw/2)*2:ceil(ih/2)*2"
+    ].join(",");
+    for (const mode of modes) {
+      const cuda = mode === "cuda";
+      const hwDecode = cuda ? ["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"] : [];
+      const vf = cuda ? "scale_cuda=w=ceil(iw/2)*2:h=ceil(ih/2)*2:format=nv12" : filter;
+      const encoderArgs = cuda ? HW_ARGS.h264_nvenc.slice(0, -2) : HW_ARGS[mode];
+      const encode = mode === "copy" ? ["-c:v", "copy"] :
+        ["-vf", vf, "-force_key_frames", "expr:gte(t,n_forced*2)", ...(encoderArgs || ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p"])];
+      const args = ["-hide_banner", "-nostdin", "-loglevel", "error", "-y", ...netIn(input), ...hwDecode, "-i", input,
+        "-map", `0:${videoIndex}`, "-map", "0:a:0?", "-sn", "-dn", ...encode,
+        "-c:a", "aac", "-b:a", "192k", "-ac", "2", "-t", String(duration + 1),
+        "-movflags", "+faststart", "-progress", "pipe:1", "-nostats", job.file];
+      try {
+        await new Promise((resolve, reject) => {
+          const p = spawn(ffmpegPath(), args, { windowsHide: true });
+          job.proc = p;
+          let error = "", line = "";
+          p.stderr.on("data", chunk => { error = (error + chunk).slice(-2000); });
+          p.stdout.setEncoding("utf8");
+          p.stdout.on("data", chunk => {
+            const lines = (line + chunk).split("\n");
+            line = lines.pop();
+            for (const l of lines) {
+              const match = /^out_time_us=(\d+)/.exec(l);
+              if (match && active()) sender.send("playback-fallback-progress", Math.min(1, +match[1] / 1e6 / duration));
+            }
+          });
+          p.on("error", reject);
+          p.on("close", code => {
+            job.proc = null;
+            if (code === 0) resolve();
+            else reject(new Error(error.trim().split("\n").pop() || "FFmpeg stopped before the video was ready."));
+          });
+        });
+        if (active()) return { url: pathToFileURL(job.file).href, copied: mode === "copy" };
+        return null;
+      } catch (error) {
+        await removePlayback(job.file);
+        if (!active()) return null;
+        if (mode === "software") throw error;
+      }
+    }
+  } finally {
+    if (!active()) await removePlayback(job.file);
+  }
+});
 
 /* ---------- BitTorrent (TCP/UDP peers, DHT, trackers, web peers) ---------- */
 let tclient = null, ttorrent = null, tserver = null;
@@ -324,8 +413,10 @@ function parseProbe(text){
           const wh = l.match(/, (\d{2,5})x(\d{2,5})/);
           if (wh) { s.w = +wh[1]; s.h = +wh[2]; }
           s.tenbit = /p(10|12)(le|be)?\b/.test(l);
+          s.copyToMp4 = s.codec === "h264" && /\byuv420p(?:[,(]|\s)/.test(l);
           const fr = l.match(/, ([\d.]+) fps/) || l.match(/, ([\d.]+) tbr/); if (fr) s.fps = +fr[1];
-          s.hdr = /smpte2084/.test(l) ? "HDR10" : /arib-std-b67/.test(l) ? "HLG" : "";
+          s.transfer = /smpte2084/.test(l) ? "HDR10" : /arib-std-b67/.test(l) ? "HLG" : "";
+          s.hdr = s.transfer;
           res.video.push(s);
         }
       }
@@ -1049,6 +1140,7 @@ app.on("will-quit", () => {
   try { if (scache) scache.shutdown(); } catch {}
   try { stopAstreams(); for (const j of sstreams.values()) { j.stopped = true; if (j.proc) j.proc.kill(); } } catch {}
   try { if (clipProc) { clipCancelled = true; clipProc.kill(); } } catch {}
+  for (const id of playbackJobs.keys()) stopPlaybackFallback(id);
   try { if (ffProc) ffProc.kill(); } catch {}
   try { if (tclient) tclient.destroy(); } catch {}
   for (const h of fds.values()) h.close().catch(() => {});

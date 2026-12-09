@@ -45,14 +45,10 @@ jobs:
         if: steps.ver.outputs.skip != 'true'
         run: npm ci
 
-      - name: Add ffmpeg
+      - name: Add FFmpeg and verify decoders
         if: steps.ver.outputs.skip != 'true'
-        shell: bash
-        run: |
-          npm i --no-save --no-audit --no-fund ffmpeg-static@5.2.0
-          mkdir -p bin
-          cp node_modules/ffmpeg-static/ffmpeg.exe bin/ffmpeg.exe
-          cp node_modules/ffmpeg-static/ffmpeg.exe.LICENSE bin/ffmpeg.exe.LICENSE
+        shell: pwsh
+        run: ./scripts/install-ffmpeg.ps1
 
       - name: Point updates at this repository
         if: steps.ver.outputs.skip != 'true'

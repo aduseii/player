@@ -21,7 +21,7 @@ If a build fails, open it in the Actions tab; the red step shows what went wrong
 You need [Node.js](https://nodejs.org) 20 or newer.
 
 1. Run `npm install` in this folder.
-2. Put a Windows `ffmpeg.exe` in `bin` (run `npm i --no-save ffmpeg-static@5.2.0` and copy `node_modules/ffmpeg-static/ffmpeg.exe` there).
+2. With 7-Zip on your PATH, run `pwsh -File scripts/install-ffmpeg.ps1` to install the same verified Windows FFmpeg build used for releases.
 3. Run `npm run dist:win`. The installer appears in `dist`. To try the app without building, run `npm start`.
 
 ## Where things live
@@ -41,4 +41,5 @@ You need [Node.js](https://nodejs.org) 20 or newer.
 - Screenshots save to `Pictures\Crave` and clips to `Videos\Crave Clips` (both changeable in Settings).
 - Network logos you add in Settings are stored as PNG files in `%APPDATA%\Crave\logos`. Crave ships no logos of its own. Torrent downloads are temporary and cleared when Crave closes.
 - HDR video (HDR10, HLG, Dolby Vision) plays in true HDR when Windows HDR is on. HDR mode (Natural / Vivid) is a live GPU enhancement for standard videos; on PCs without GPU acceleration it uses a lighter filter.
-- ffmpeg is GPL software by the FFmpeg developers; its license ships beside it as `ffmpeg-LICENSE.txt`.
+- The Windows app tries its built-in decoder first. If it rejects a video from a file, direct link or torrent with a known duration, Crave prepares a temporary H.264/AAC MP4 and starts it automatically. It shows progress while preparing the copy. Long videos can take time and use temporary disk space. HDR10 and HLG are tone-mapped to SDR in this mode.
+- Crave bundles the [Gyan FFmpeg 9.1 full Windows build](https://github.com/GyanD/codexffmpeg/releases/tag/9.1), built from [FFmpeg source](https://github.com/FFmpeg/FFmpeg/commit/74e4393595). Its GPL license ships beside it as `ffmpeg-LICENSE.txt`.

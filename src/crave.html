@@ -1621,6 +1621,7 @@ function teardown(){
   subsOn = false; $("#ccBtn").classList.remove("on");
   v.removeAttribute("src"); v.removeAttribute("crossorigin");
   try { v.load(); } catch {}
+  if (cur && cur.videoFallback && N && N.stopPlaybackFallback) N.stopPlaybackFallback().catch(() => {});
   if (cur && cur.blobUrl) URL.revokeObjectURL(cur.blobUrl);
   ab = { a:null, b:null }; renderAB();
   tainted = false;
@@ -1665,7 +1666,7 @@ async function play(src, opts = {}){
       (async () => {
         // desktop app: play links through the stream cache (reads ahead, several connections, one download for everything)
         if (N && N.streamOpen && S.streamCache !== false && /^https?:/i.test(cur.url)) {
-          try { const r = await N.streamOpen(cur.url); if (r && r.url) { cur.playUrl = r.url; cur.streamId = r.id; } else if (r && r.error) console.info("Crave: stream cache not used:", r.error); } catch {}
+          try { const r = await N.streamOpen(me.url); if (cur !== me) return; if (r && r.url) { me.playUrl = r.url; me.streamId = r.id; } else if (r && r.error) console.info("Crave: stream cache not used:", r.error); } catch {}
         }
         if (cur !== me) return;
         playDirect(cur.playUrl || cur.url, true); if (N && N.probe) inspectNative();
@@ -1684,18 +1685,78 @@ let pendingSeek = 0;
 
 function playDirect(url, cors){
   if (cors) v.crossOrigin = "anonymous"; else { v.removeAttribute("crossorigin"); tainted = true; }
-  v.src = url;
+  v.src = cur?.streamId ? url + "?playback=1" : url;
   v.dataset.corsTry = cors ? "1" : "0";
 }
-v.addEventListener("error", () => {
-  if (!cur) return;
-  // A server without CORS headers rejects crossorigin requests; retry plainly (playback works, screenshots won't).
-  if (cur.kind === "direct" && v.dataset.corsTry === "1") { v.dataset.corsTry = "0"; const t = pendingSeek; playDirect(cur.playUrl || cur.url, false); pendingSeek = t; v.play().catch(()=>{}); return; }
-  if (engine) return; // hls/dash report their own errors
+async function playCompatible(me, probe, allowCopy = false){
+  if (cur !== me || !N || !N.playbackFallback || me.videoFallback ||
+      !probe || !probe.video.length || !probe.duration) return false;
+  const input = nativeInput();
+  if (!input) return false;
+  const job = me.videoFallback = { loading: true };
+  const at = v.currentTime || pendingSeek || me.videoFallbackAt;
+  me.videoFallbackAt = at;
+  const report = progress => {
+    if (cur !== me || me.videoFallback !== job) return;
+    showBanner({ id: "video", text: "Preparing a compatible video for playback…", progress, actions: [
+      { label: "Cancel", fn: () => {
+        me.videoFallback = null;
+        N.stopPlaybackFallback().catch(() => {});
+        hideBanner("video");
+        showError("Playback preparation canceled", "Open the video again to retry.");
+      } }
+    ] });
+  };
+  $("#errbox").hidden = true;
+  $("#spinner").hidden = false;
+  report(0);
+  try {
+    const track = probe.video[0];
+    const result = await N.playbackFallback({ input, duration: probe.duration, videoIndex: track.index,
+      hdr: track.transfer, codec: track.codec, tenbit: track.tenbit, remux: allowCopy && track.copyToMp4 && !track.hdr }, report);
+    if (cur !== me || me.videoFallback !== job || !result) return true;
+    job.loading = false;
+    job.ready = true;
+    job.copied = result.copied;
+    pendingSeek = at;
+    v.removeAttribute("crossorigin");
+    tainted = false;
+    v.src = result.url;
+    hideBanner("video");
+    applyAudioRoute();
+    hdrApply();
+    startPlayback();
+  } catch {
+    if (cur === me && me.videoFallback === job) {
+      job.loading = false;
+      hideBanner("video");
+      showError("Can't prepare this video", "Crave couldn't create a playable copy. Check that the source is accessible and there is free space, then reopen the video.");
+    }
+  }
+  return true;
+}
+
+v.addEventListener("error", async () => {
+  const me = cur;
+  if (!me || me.videoFallback?.loading) return;
+  // A server without CORS headers rejects crossorigin requests; retry plainly.
+  if (!me.videoFallback && me.kind === "direct" && v.dataset.corsTry === "1") {
+    playDirect(me.playUrl || me.url, false);
+    startPlayback();
+    return;
+  }
+  if (engine && !me.torrentUrl) return; // HLS/DASH report their own errors.
   const code = v.error && v.error.code;
-  const why = code === 4 ? "The link didn't return a video this browser can play. It may be a web page, an expired link, or a format like AVI or HEVC that browsers don't support." :
+  if ((code === 3 || code === 4) && me.nativeProbe && (!me.videoFallback || me.videoFallback.copied)) {
+    const failedCopy = !!me.videoFallback?.copied;
+    me.videoFallback = null;
+    const probe = await me.nativeProbe;
+    if (cur !== me || !v.error || me.videoFallback) return;
+    if (await playCompatible(me, probe, code === 4 && !failedCopy)) return;
+  }
+  const why = code === 4 ? "The source did not return a playable video. Check the filename or whether the link is still active." :
               code === 2 ? "The network dropped while loading. Check the link and your connection." :
-              code === 3 ? "The video is damaged or uses a codec this browser can't decode." : "The video couldn't be loaded.";
+              code === 3 ? "Crave could not decode this video." : "The video couldn't be loaded.";
   showError("Can't play this", why);
 });
 
@@ -1792,7 +1853,11 @@ v.addEventListener("loadedmetadata", () => {
 });
 v.addEventListener("waiting", () => { $("#spinner").hidden = false; });
 v.addEventListener("playing", () => { $("#spinner").hidden = true; });
-v.addEventListener("canplay", () => { $("#spinner").hidden = true; });
+v.addEventListener("canplay", () => {
+  if (cur?.videoFallback?.loading) return;
+  $("#spinner").hidden = true;
+  hideBanner("video");
+});
 v.addEventListener("play", syncPlay); v.addEventListener("pause", syncPlay);
 v.addEventListener("ratechange", () => { $("#speedSel").value = String(v.playbackRate); if (![...$("#speedSel").options].some(o => o.value === String(v.playbackRate))) { const o = new Option(v.playbackRate + "×", v.playbackRate); $("#speedSel").add(o); $("#speedSel").value = String(v.playbackRate); } });
 
@@ -1950,21 +2015,29 @@ if (N && N.gpuInfo) {
   }).catch(() => { $("#gpuText").textContent = "Couldn't read the graphics card details."; });
 }
 const togglePlay = () => { if (!cur) { $("#fileInput").click(); return; } if (v.paused) v.play().catch(() => {}); else v.pause(); osd(v.paused ? "Paused" : "▶"); };
-/* ---- smooth seeking: never stack seeks. While one is in progress only the latest target is kept and
-   applied when it finishes, so rapid skips and scrubbing stay responsive instead of queueing up. ---- */
-var seekTarget = null;   // var: read by renderTime, which can run before this line
+/* Apply the newest target once per frame so a slow seek can be superseded. */
+var seekTarget = null;   // var: read by renderTime before the controls are initialized
+let seekFrame = null;
 function seekTo(t){
   if (!isFinite(v.duration)) return;
   unlockSubs();
-  t = Math.max(0, Math.min(v.duration - .05, t));
-  seekTarget = t; renderTime();
-  if (!v.seeking) v.currentTime = t;
+  seekTarget = Math.max(0, Math.min(v.duration - .05, t));
+  renderTime();
+  if (seekFrame != null) return;
+  seekFrame = requestAnimationFrame(() => {
+    seekFrame = null;
+    if (seekTarget != null && isFinite(v.duration)) v.currentTime = seekTarget;
+  });
 }
 v.addEventListener("seeked", () => {
-  if (seekTarget != null && Math.abs(v.currentTime - seekTarget) > 0.05) { v.currentTime = seekTarget; return; }   // a newer target arrived meanwhile
+  if (seekFrame != null) return;
   seekTarget = null; renderTime();
 });
-v.addEventListener("emptied", () => { seekTarget = null; });
+v.addEventListener("emptied", () => {
+  if (seekFrame != null) cancelAnimationFrame(seekFrame);
+  seekFrame = null;
+  seekTarget = null;
+});
 function playhead(){ return seekTarget != null ? seekTarget : v.currentTime; }
 function skip(sec){ if (!cur || !isFinite(v.duration)) return; seekTo(playhead() + sec); osd((sec > 0 ? "+" : "−") + Math.abs(sec) + "s"); }
 function setSpeed(r){ r = Math.max(.25, Math.min(4, Math.round(r * 100) / 100)); v.playbackRate = r; osd(r + "×"); }
@@ -2080,7 +2153,14 @@ seek.addEventListener("pointermove", e => {
   tip.textContent = fmt(p * v.duration) + (near && near.label ? " · " + near.label : "");
   if (dragging) seekTo(p * v.duration);
 });
-seek.addEventListener("pointerup", () => { if (!dragging) return; dragging = false; seek.classList.remove("drag"); extTo(playhead()); if (ext && !v.paused) ext.a.play().catch(() => {}); });
+function finishScrub(e){
+  if (!dragging) return;
+  dragging = false; seek.classList.remove("drag");
+  if (e.type === "pointerup") seekTo(seekPct(e) * v.duration);
+  if (ext) { extTo(playhead()); if (!v.paused) ext.a.play().catch(() => {}); }
+}
+seek.addEventListener("pointerup", finishScrub);
+seek.addEventListener("lostpointercapture", finishScrub);
 seek.addEventListener("pointerleave", () => { if (!dragging) $("#seekTip").hidden = true; });
 
 // idle-hide HUD
@@ -2313,7 +2393,16 @@ function renderRail(){
     body.querySelectorAll("[data-tf]").forEach(b => b.onclick = () => {
       const f = cur.tfiles[+b.dataset.tf]; if (f === cur.tfile) return;
       cur.tfile = f; cur.name = f.name; cur.nameSet = true; renderNow(); $("#spinner").hidden = false;
-      if (f.url) { cur.torrentUrl = f.url; v.src = f.url; startPlayback(); }
+      if (f.url) {
+        const previous = cur;
+        detachExt(true); resetSubs(); hideAllBanners();
+        cur = { ...previous, torrentUrl: f.url, videoFallback: null, videoFallbackAt: 0, nativeProbe: null, probe: null, audioIdx: 0 };
+        pendingSeek = 0;
+        v.src = f.url;
+        if (previous.videoFallback) N.stopPlaybackFallback().catch(() => {});
+        if (N.probe) inspectNative();
+        startPlayback();
+      }
       else f.renderTo(v, { autoplay: true, controls: false }, err => err && showError("Can't play this file", err.message));
       renderRail();
     });
@@ -2508,7 +2597,7 @@ document.addEventListener("keydown", e => {
     case ",": case "w": if (!e.repeat) holdStep(-1, "key"); break;
     case ".": case "e": if (!e.repeat) holdStep(1, "key"); break;
     default:
-      if (/^[0-9]$/.test(k) && isFinite(v.duration)) v.currentTime = v.duration * (+k / 10); else hit = false;
+      if (/^[0-9]$/.test(k) && isFinite(v.duration)) seekTo(v.duration * (+k / 10)); else hit = false;
   }
   if (hit) { e.preventDefault(); poke(); }
 });
@@ -3751,7 +3840,8 @@ function applyAudioRoute(){
   if (!cur || !N || !nativeInput()) return;
   const P = cur.probe, ai = ext ? ext.ai : (cur.audioIdx || 0), t = P && P.audio && P.audio[ai];
   if (P && P.audio && !P.audio.length) return;
-  const need = wantsCrave() || ai !== 0 || (t && !t.supported) || (ext && ext.live && AU().surround);
+  const need = wantsCrave() || ai !== 0 || (t && !t.supported && !cur.videoFallback?.ready) ||
+    (AU().surround && (cur.videoFallback?.ready || ext?.live));
   if (need) startLive(ai); else if (ext && ext.live) detachExt();
   renderMenuIfOpen();
 }
@@ -3886,8 +3976,9 @@ function liveGaveUp(L){
 async function inspectNative(){
   const me = cur, inp = nativeInput(); if (!inp) return;
   cur.probing = true; renderMenuIfOpen();
-  let R = null; try { R = await N.probe(inp); } catch {}
-  if (cur !== me) return;
+  const probe = me.nativeProbe = N.probe(inp).catch(() => null);
+  const R = await probe;
+  if (cur !== me || me.nativeProbe !== probe) return;
   cur.probing = false;
   if (!R) { renderMenuIfOpen(); if (S.autoSubs && activeSub < 0) ensureEnglishSubs(me); return; }
   const P = {
@@ -3902,7 +3993,12 @@ async function inspectNative(){
   $("#audioBtn").hidden = !P.audio.length;
   if (P.audio.length && (ai !== 0 || !P.audio[ai].supported || wantsCrave()) && !ext) startLive(ai);
   const vt = P.video[0];
-  if (vt && !vt.supported) showBanner({ id: "video", bad: true, text: `This video is ${vt.cname}, which this computer can't decode, so the picture may stay black. ` + (/HEVC/.test(vt.cname) ? "Installing Microsoft's free \"HEVC Video Extensions\" usually fixes this." : "Converting it to H.264 MP4 (HandBrake does this for free) will make it play."), actions: [{ label: "Dismiss", fn: () => hideBanner("video") }] });
+  if (vt && !vt.supported && R.duration && !cur.videoFallback && !v.error && v.readyState < 2) {
+    showBanner({ id: "video", text: `If the ${vt.cname} picture stays black, try compatibility playback.`, actions: [
+      { label: "Play compatible copy", primary: true, fn: () => playCompatible(me, R) },
+      { label: "Dismiss", fn: () => hideBanner("video") }
+    ] });
+  }
   const list = [];
   R.subs.forEach((t, si) => {
     const ln = langName(t.lang);
@@ -3938,7 +4034,7 @@ const HDR_LEVELS = { off: 0, natural: 0.55, vivid: 1 };
 const HDR_NAMES = { off: "Off", natural: "Natural", vivid: "Vivid" };
 let hdrGL = null, hdrGLFailed = false, hdrCSS = false, hdrLoop = 0;
 const hdrScreen = () => { try { return matchMedia("(dynamic-range: high)").matches; } catch { return false; } };
-const srcHDR = () => (cur && cur.probe && cur.probe.video && cur.probe.video[0] && cur.probe.video[0].hdr) || "";
+const srcHDR = () => (cur && !cur.videoFallback?.ready && cur.probe && cur.probe.video && cur.probe.video[0] && cur.probe.video[0].hdr) || "";
 const hdrLevel = () => HDR_LEVELS[S.hdr] || 0;
 const hdrActive = () => !!cur && hdrLevel() > 0;
 function hdrInit(){
@@ -4737,7 +4833,7 @@ function renderMenu(){
     m.querySelectorAll("[data-dl]").forEach(b => b.onclick = () => { const x = +b.dataset.dl; if (x === 0) { if (cur) { cur.audioDelay = 0; applyAudioRoute(); osd("Audio delay 0 ms"); } } else nudgeDelay(x); });
     m.querySelectorAll("[data-ai]").forEach(b => b.onclick = () => {
       const i = +b.dataset.ai, t = A[i];
-      if (t && i === 0 && t.supported) { detachExt(); if (cur) cur.audioIdx = 0; toast("Switched to " + trackLabel(t, 0)); }
+      if (t && i === 0 && (t.supported || cur?.videoFallback?.ready) && !wantsCrave() && !AU().surround) { detachExt(); if (cur) cur.audioIdx = 0; toast("Switched to " + trackLabel(t, 0)); }
       else if (N && nativeInput()) { if (startLive(i)) toast("Switched to " + trackLabel(t, i)); }
       else convertAudio(i);
       renderMenu();
