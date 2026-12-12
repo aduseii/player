@@ -3526,12 +3526,53 @@ function stickyCues(e){
   const saved = subLock; subLock = at; list = shownCues(e, at); subLock = saved;   // read the cues at that moment
   return list;
 }
+/* ---- even line breaks ----
+   When a subtitle line is too wide for the screen, the browser used to push just the last word down
+   ("where are you off" / "to" / "on your day off?"). Instead, a cue that doesn't fit is reflowed as one
+   sentence into the fewest lines that fit, with the words shared out evenly between them. Cues that fit
+   keep their own line breaks. Speaker lines ("- Hi." / "- Hey.") are never merged with each other. */
+const _fitCtx = document.createElement("canvas").getContext("2d");
+function fitCueText(text, maxW, measure){
+  const lines = String(text).replace(/\r/g, "").split("\n").map(l => l.trim()).filter(Boolean);
+  if (!lines.length || !(maxW > 0)) return String(text);
+  if (lines.every(l => measure(l) <= maxW)) return lines.join("\n");
+  const plain = l => l.replace(/<[^>]+>/g, "");
+  // keep each speaker's words together; everything else becomes one paragraph
+  const paras = [];
+  const speakers = lines.length >= 2 && lines.filter(l => DASH.test(plain(l))).length >= 2;
+  for (const l of lines) { if (!paras.length || (speakers && DASH.test(plain(l)))) paras.push(l); else paras[paras.length - 1] += " " + l; }
+  const space = measure(" ");
+  const out = [];
+  for (const p of paras) {
+    const words = p.split(/\s+/).filter(Boolean), ws = words.map(measure);
+    const wrap = w => { const res = []; let cur = [], cw = 0; words.forEach((wd, i) => { const add = (cur.length ? space : 0) + ws[i]; if (cur.length && cw + add > w) { res.push(cur.join(" ")); cur = [wd]; cw = ws[i]; } else { cur.push(wd); cw += add; } }); if (cur.length) res.push(cur.join(" ")); return res; };
+    const n = wrap(maxW).length;
+    // narrowest width that still needs only n lines → the most even split
+    let lo = Math.max(...ws), hi = maxW;
+    for (let k = 0; k < 18 && hi - lo > 0.5; k++) { const mid = (lo + hi) / 2; if (wrap(mid).length <= n) hi = mid; else lo = mid; }
+    out.push(...wrap(hi));
+  }
+  return out.join("\n");
+}
+// width the on-screen subtitles may use, and a matching text measurer
+function screenSubFit(){
+  const host = subsBottom.offsetParent || stage, em = parseFloat(getComputedStyle(subsBottom).fontSize) || 26;
+  const block = stage.classList.contains("sub-block"), shots = stage.classList.contains("shots-mode");
+  let w = block ? (shots ? parseFloat(stage.style.getPropertyValue("--shots-w")) || host.clientWidth * 0.44 : host.clientWidth * 0.88) - em
+                : subsBottom.clientWidth;
+  w -= em * 0.6 + 2;   // the per-line padding, plus a little room for italics
+  const family = getComputedStyle(document.documentElement).getPropertyValue("--sub-font").trim() || "sans-serif";
+  const fonts = { n: `500 ${em}px ${family}`, i: `italic 500 ${em}px ${family}` };
+  const measure = s => { let wd = 0, ital = false; for (const part of s.split(/(<\/?[ibu]>)/i)) { const m = part.match(/^<(\/?)([ibu])>$/i); if (m) { if (m[2].toLowerCase() === "i") ital = !m[1]; continue; } _fitCtx.font = ital ? fonts.i : fonts.n; wd += _fitCtx.measureText(part.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ")).width * 1.005; } return wd; };
+  return { w, measure };
+}
 function renderCues(){
   const e = subs[activeSub];
   let bottom = "", top = "";
   if (e && e.tt && e.tt.activeCues) {
+    const fit = screenSubFit();
     for (const c of stickyCues(e)) {
-      const h = `<div class="sub-line"><span class="sub-t">${cueHTML(c.text)}</span></div>`;
+      const h = `<div class="sub-line"><span class="sub-t">${cueHTML(fitCueText(c.text, fit.w, fit.measure))}</span></div>`;
       if (c.top) top += h; else bottom += h;
     }
   }
@@ -3555,7 +3596,7 @@ const SUB_SCALE = { small: 0.82, medium: 1, large: 1.22, xlarge: 1.45 };
 // The picture's own area: the whole player, minus the control bar when it sits below the picture.
 const barBelow = () => stage.classList.contains("bar-below");
 const picH = () => Math.max(1, stage.clientHeight - (barBelow() ? $("#hud").offsetHeight : 0));
-function sizeSubs(){ stage.style.setProperty("--sub-size", Math.max(13, Math.round(picH() * 0.052 * (SUB_SCALE[S.subSize] || 1))) + "px"); pgsShown = -2; }
+function sizeSubs(){ stage.style.setProperty("--sub-size", Math.max(13, Math.round(picH() * 0.052 * (SUB_SCALE[S.subSize] || 1))) + "px"); pgsShown = -2;  try { renderCues(); } catch {} }
 try { new ResizeObserver(sizeSubs).observe(stage); } catch { sizeSubs(); }
 
 /* ---- PGS (Blu-ray picture subtitles) ---- */
@@ -3835,6 +3876,8 @@ async function drawSubsOnto(c){
   const fontFor = r => `${r.i ? "italic " : ""}${r.b ? 700 : 500} ${px}px ${family}`;
   try { await Promise.all([document.fonts.load(fontFor({})), document.fonts.load(fontFor({ i: 1 }))]); } catch {}
   // cue text → lines of styled runs, wrapped to 88% of the width
+  const maxW = S.shotsMode ? cropRect(W, H).w * 0.92 : W * 0.88;
+  const measureRuns = str => { let wd = 0, it = false; for (const part of str.split(/(<\/?[ibu]>)/i)) { const m = part.match(/^<(\/?)([ibu])>$/i); if (m) { if (m[2].toLowerCase() === "i") it = !m[1]; continue; } ctx.font = fontFor({ i: it }); wd += ctx.measureText(part.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ")).width; } return wd; };
   const toLines = text => {
     const out = []; let st2 = { i: 0, b: 0 };
     for (const raw of String(text).replace(/&nbsp;/g, " ").split("\n")) {
@@ -3849,7 +3892,6 @@ async function drawSubsOnto(c){
       }
       // word wrap
       let line = [], width = 0;
-      const maxW = S.shotsMode ? cropRect(W, H).w * 0.92 : W * 0.88;
       for (const r of runs) for (const word of r.text.split(/(\s+)/)) {
         if (!word) continue;
         ctx.font = fontFor(r); const w = ctx.measureText(word).width;
@@ -3862,7 +3904,7 @@ async function drawSubsOnto(c){
     return out;
   };
   const groups = { bottom: [], top: [] };
-  for (const cue of stickyCues(e)) groups[cue.top ? "top" : "bottom"].push(...toLines(cue.text));
+  for (const cue of stickyCues(e)) groups[cue.top ? "top" : "bottom"].push(...toLines(fitCueText(cue.text, maxW - px, measureRuns)));
   const lh = px * 1.22, padX = px * 0.3, padY = px * 0.04, a = st.bgOpacity / 100;
   const midX = S.shotsMode ? (() => { const r = cropRect(W, H); return r.x + r.w / 2; })() : W / 2;
   const drawBlock = (lines, topY) => {
