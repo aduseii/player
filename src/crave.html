@@ -738,6 +738,15 @@ html[data-theme="light"] .keys kbd{background:rgba(20,22,43,.07);color:var(--fg)
 html[data-theme="light"] .toast{background:rgba(255,255,255,.92);color:var(--fg);box-shadow:0 12px 40px rgba(20,22,43,.18)}
 html[data-theme="light"] .ss-tag{background:rgba(20,22,43,.07)}
 html[data-theme="light"] .lightbox{background:rgba(238,241,248,.95)}
+/* ---------- live TV ---------- */
+body.live-on{overflow:hidden}
+body.live-on main{padding:0!important;max-width:none!important}
+#view-live{background:#0e0f11}
+#view-live iframe{display:block;width:100%;height:calc(100vh - var(--chrome-h,0px));border:0;background:#0e0f11}
+#view-live.full{position:fixed;inset:0;z-index:90}
+#view-live.full iframe,#view-live:fullscreen iframe{height:100vh}
+.home-live{border-radius:999px;height:44px;white-space:nowrap}
+.home-live[hidden]{display:none}
 /* ---------- control bar below the picture (VLC style) ---------- */
 .stage.bar-below:not(.is-empty) video,.stage.bar-below:not(.is-empty) #hdrLayer,.stage.bar-below:not(.is-empty) #pgsLayer{top:0;bottom:auto;height:calc(100% - var(--bar,104px))}
 .stage.bar-below:not(.is-empty) #subsBottom{bottom:calc(var(--bar,104px) + (100% - var(--bar,104px)) * var(--sub-posf,.07))}
@@ -1106,6 +1115,7 @@ html[data-look="tv"] .tab[aria-selected="true"] .count{color:color-mix(in srgb,v
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button class="tab home-tab" id="homeTab" title="Back to Home">Home</button>
     <button class="tab" role="tab" data-view="board" aria-selected="true">Watch</button>
+    <button class="tab" role="tab" data-view="live" id="liveTab" aria-selected="false" hidden>Live TV</button>
     <button class="tab" role="tab" data-view="library" aria-selected="false">Library <span class="count" id="libCount">0</span></button>
     <button class="tab" role="tab" data-view="shots" aria-selected="false">Shots <span class="count" id="shotCount">0</span></button>
     <button class="tab" role="tab" data-view="settings" aria-selected="false">Settings</button>
@@ -1166,6 +1176,7 @@ html[data-look="tv"] .tab[aria-selected="true"] .count{color:color-mix(in srgb,v
                   <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>
                   <input id="homeQ" type="text" spellcheck="false" placeholder="Search your videos, or paste a link to play" aria-label="Search your videos, or paste a link to play">
                 </form>
+                <button class="btn home-live" id="homeLive" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="12.5" rx="2.5"/><path d="M8.5 3 12 7l3.5-4"/></svg>Live TV</button>
                 <button class="btn primary" id="homeOpen"><svg class="i"><use href="#i-folder"/></svg>Open file</button>
                 <button class="iconbtn home-app" id="homeApp" title="Library, Shots, Settings and more" aria-label="Library, Shots, Settings and more"><svg class="i" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg></button>
               </header>
@@ -1280,6 +1291,9 @@ html[data-look="tv"] .tab[aria-selected="true"] .count{color:color-mix(in srgb,v
 
     </div>
   </section>
+
+  <!-- ================= LIVE TV (its screens are app/live/, loaded the first time it opens) ================= -->
+  <section class="view" id="view-live" hidden></section>
 
   <!-- ================= LIBRARY ================= -->
   <section class="view" id="view-library" hidden>
@@ -2095,7 +2109,7 @@ window.addEventListener("blur", stopHold);
 document.addEventListener("pointerup", e => {
   const el = e.target.closest && e.target.closest("button, .cb, .mi, .pill, .tab, .seek, input[type=range], input[type=checkbox], label.switch, .seg button, a");
   if (!el) return;
-  setTimeout(() => { const a = document.activeElement; if (a && a !== document.body && !/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || (a && (a.type === "range" || a.type === "checkbox"))) a.blur(); }, 0);
+  setTimeout(() => { const a = document.activeElement; if (a && a !== document.body && !/^(INPUT|TEXTAREA|SELECT|IFRAME)$/.test(a.tagName) || (a && (a.type === "range" || a.type === "checkbox"))) a.blur(); }, 0);
 }, true);
 // keep the screen on while a video plays
 if (N && N.keepAwake) { v.addEventListener("play", () => N.keepAwake(true)); v.addEventListener("pause", () => N.keepAwake(false)); v.addEventListener("ended", () => N.keepAwake(false)); v.addEventListener("emptied", () => N.keepAwake(false)); }
@@ -2351,7 +2365,8 @@ async function screenshot(){
   // a small card at the top left with the picture; the desktop app adds "Show in folder" once the file is written
   lastShotCard = notify({ img: URL.createObjectURL(blob), title: "Screenshot saved", sub: fmt(shot.t) + " · " + c.width + "×" + c.height, ms: 3200 });
 }
-const fileNameFor = s => `${safeName(s.name)} ${fmt(s.t).replace(/:/g, "-")}.${s.ext}`;
+const stamp = t => { const d = new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString(); return d.slice(0, 10) + " " + d.slice(11, 19).replace(/:/g, "-"); };
+const fileNameFor = s => `${safeName(s.name)} ${s.live ? stamp(s.created) : fmt(s.t).replace(/:/g, "-")}.${s.ext}`;
 async function loadShots(){
   try { const all = await idb("readonly", st => st.getAll()); shotsMem = (all || []).sort((a, b) => b.created - a.created); } catch { shotsMem = []; }
   renderShots();
@@ -2368,8 +2383,8 @@ function renderShots(){
     const u = URL.createObjectURL(s.blob); shotUrls.push(u);
     const el = document.createElement("div"); el.className = "shot";
     el.innerHTML = `<img loading="lazy" alt="Frame at ${fmt(s.t)} from ${esc(s.name)}" src="${u}">
-      <div class="cap"><div class="txt"><div class="a" title="${esc(s.name)}">${esc(s.name)}</div><div class="b">${fmt(s.t)} · ${s.w}×${s.h}</div></div>
-      <button class="iconbtn" data-a="jump" title="Play from this frame"><svg class="i"><use href="#i-play"/></svg></button>
+      <div class="cap"><div class="txt"><div class="a" title="${esc(s.name)}">${esc(s.name)}</div><div class="b">${s.live ? "Live TV" : fmt(s.t)} · ${s.w}×${s.h}</div></div>
+      ${s.live ? "" : `<button class="iconbtn" data-a="jump" title="Play from this frame"><svg class="i"><use href="#i-play"/></svg></button>`}
       <button class="iconbtn" data-a="copy" title="Copy image"><svg class="i"><use href="#i-copy"/></svg></button>
       <button class="iconbtn" data-a="dl" title="Download"><svg class="i"><use href="#i-dl"/></svg></button>
       <button class="iconbtn" data-a="del" title="Delete"><svg class="i"><use href="#i-x"/></svg></button></div>`;
@@ -2377,7 +2392,7 @@ function renderShots(){
     el.querySelector('[data-a="dl"]').onclick = () => download(s.blob, fileNameFor(s));
     el.querySelector('[data-a="copy"]').onclick = () => copyImage(s.blob);
     el.querySelector('[data-a="del"]').onclick = async () => { shotsMem = shotsMem.filter(x => x !== s); try { await idb("readwrite", st => st.delete(s.id)); } catch {} renderShots(); };
-    el.querySelector('[data-a="jump"]').onclick = () => {
+    if (!s.live) el.querySelector('[data-a="jump"]').onclick = () => {
       const e = lib(s.srcId);
       if (cur && cur.id === s.srcId) { v.currentTime = s.t; switchView("board"); return; }
       if (e && !e.url && e.path && N) { switchView("board"); openByPath(e.path, e.name, s.t); return; }
@@ -2563,11 +2578,55 @@ function switchView(name){
   if (name !== "board" && document.body.classList.contains("po")) setPlayerMode(false);
   $$(".tab").forEach(t => t.setAttribute("aria-selected", t.dataset.view === name));
   $$(".view").forEach(s => s.hidden = s.id !== "view-" + name);
+  if (N && N.live) showLive(name === "live");
   if (name === "library") renderLibrary();
   if (name === "shots") { renderShots(); renderClips(); }
   try { history.replaceState(null, "", "#" + name); } catch {}
 }
 $$(".tab[data-view]").forEach(t => t.onclick = () => switchView(t.dataset.view));
+
+/* ---------------- live TV: what its screens may ask of Crave (window.CraveHost) ---------------- */
+var liveHooks = null, liveShown = false;   // var: switchView can run before this line
+function showLive(on){
+  document.body.classList.toggle("live-on", on);
+  if (on === !!liveShown) return;
+  liveShown = on;
+  const box = $("#view-live"); let f = box.querySelector("iframe");
+  if (!on) { if (liveHooks) liveHooks.hide(); liveFull(false); return; }
+  if (cur && !v.paused) v.pause();
+  if (!f) { f = document.createElement("iframe"); f.title = "Live TV"; f.allow = "autoplay; fullscreen"; f.src = "live/index.html"; f.onload = () => { if (liveShown) f.contentWindow.focus(); }; box.append(f); }
+  else { if (liveHooks) liveHooks.show(); f.contentWindow.focus(); }
+}
+function liveFull(on){
+  const box = $("#view-live"); box.classList.toggle("full", on);
+  if (on && !document.fullscreenElement) box.requestFullscreen().catch(() => {});   // without it the channel still fills the window
+  else if (!on && document.fullscreenElement === box) document.exitFullscreen().catch(() => {});
+}
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && $("#view-live").classList.contains("full")) { $("#view-live").classList.remove("full"); if (liveHooks) liveHooks.fullEnded(); } });
+async function liveShot(c, name){
+  const blob = await new Promise(r => c.toBlob(r, S.fmt, .92)); if (!blob) { toast("Couldn't capture this frame.", true); return; }
+  const shot = { id: Date.now() + "-" + Math.random().toString(36).slice(2, 6), blob, name, t: 0, live: true, created: Date.now(), w: c.width, h: c.height, ext: S.fmt.split("/")[1].replace("jpeg", "jpg"), srcId: "" };
+  shotsMem.unshift(shot);
+  try { await idb("readwrite", st => st.put(shot)); } catch {}
+  download(blob, fileNameFor(shot)); renderShots();
+  lastShotCard = notify({ img: URL.createObjectURL(blob), title: "Screenshot saved", sub: name + " · " + c.width + "×" + c.height, ms: 3200 });
+}
+if (N && N.live) {
+  window.CraveHost = {
+    attach: h => { liveHooks = h; }, awake: on => N.keepAwake(on), full: liveFull, shot: liveShot,
+    // films and episodes play in Crave's own player, with the following episodes in Up next
+    film: items => { const l = items.map(x => ({ ...detect(x.url), name: x.name, nameFromUser: true })); queue.splice(0, queue.length, ...l.slice(1)); switchView("board"); play(l[0]); renderRail(); }
+  };
+  N.onLiveRecorded(r => {
+    if (liveHooks) liveHooks.recorded(r);
+    if (r.error) { toast(r.error, true); return; }
+    clipsList.unshift({ path: r.path, name: r.name, size: r.size, format: r.format, len: r.len, from: r.from, live: true, at: 0, created: Date.now() });
+    clipsList = clipsList.slice(0, 200); store.set("clips", clipsList); renderClips();
+    notify({ title: "Recording saved", sub: `${r.name} · ${fmt(r.len)} · ${fmtBytes(r.size)}`, action: { label: "Show", fn: () => N.showItem(r.path) }, ms: 8000 });
+  });
+  $("#liveTab").hidden = $("#homeLive").hidden = false;
+  $("#homeLive").onclick = () => switchView("live");
+}
 // Home: leave the video (its place is saved, so it shows under Continue watching) and show the Home screen
 function goHome(){
   // pause first, then leave on the next frame, each step on its own so one failing can't take the rest down
@@ -4549,8 +4608,8 @@ async function renderClips(){
   if (!clipsList.length) { box.innerHTML = `<div class="blank" style="grid-column:1/-1"><strong>No clips yet</strong>Press X or the scissors button while a video plays, set the start and end, then Save clip.</div>`; return; }
   let exists = clipsList.map(() => true);
   try { exists = await N.itemsExist(clipsList.map(c => c.path)); } catch {}
-  box.innerHTML = clipsList.map((c, i) => `<div class="card"><div class="top-row"><span class="kind-chip">${c.format.toUpperCase()}</span><span class="mono" style="color:var(--muted);font-size:12px">${c.len.toFixed(1)} s · ${fmtBytes(c.size)}</span></div>
-    <div class="title">${esc(c.name)}</div><div class="url">From ${esc(c.from)} at ${fmt(c.at)}</div>
+  box.innerHTML = clipsList.map((c, i) => `<div class="card"><div class="top-row"><span class="kind-chip">${c.format.toUpperCase()}</span><span class="mono" style="color:var(--muted);font-size:12px">${c.live ? fmt(c.len) : c.len.toFixed(1) + " s"} · ${fmtBytes(c.size)}</span></div>
+    <div class="title">${esc(c.name)}</div><div class="url">${c.live ? "Recorded from " + esc(c.from) : `From ${esc(c.from)} at ${fmt(c.at)}`}</div>
     <div class="foot"><span class="when">${ago(c.created)}${exists[i] ? "" : " · file moved or deleted"}</span>
       ${exists[i] ? `<button class="btn sm primary" data-open="${i}">Open</button><button class="btn sm" data-show="${i}">Show in folder</button>` : ""}
       <button class="iconbtn" data-forget="${i}" title="Remove from this list (keeps the file)"><svg class="i"><use href="#i-x"/></svg></button></div></div>`).join("");

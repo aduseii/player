@@ -1,6 +1,6 @@
 {
   "name": "crave",
-  "version": "1.26.1",
+  "version": "1.27.0",
   "description": "Crave video player",
   "main": "main.js",
   "scripts": {
@@ -43,6 +43,7 @@
     "files": [
       "main.js",
       "streamcache.js",
+      "livetv.js",
       "preload.js",
       "app/**/*",
       "build/icon.png",

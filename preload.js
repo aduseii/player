@@ -55,6 +55,8 @@ contextBridge.exposeInMainWorld("craveNative", {
     ipcRenderer.on("clip-progress", h);
     return ipcRenderer.invoke("clip-export", opts).finally(() => ipcRenderer.removeListener("clip-progress", h));
   },
+  live: true,
+  onLiveRecorded: cb => ipcRenderer.on("live-recorded", (_e, r) => cb(r)),
   clipCancel: () => ipcRenderer.invoke("clip-cancel"),
   showItem: p => ipcRenderer.invoke("show-item", p),
   openItem: p => ipcRenderer.invoke("open-item", p),

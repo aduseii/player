@@ -50,6 +50,11 @@ jobs:
         shell: pwsh
         run: ./scripts/install-ffmpeg.ps1
 
+      - name: Check live TV with the FFmpeg that ships
+        if: steps.ver.outputs.skip != 'true'
+        shell: bash
+        run: node scripts/test-live.js "$PWD/bin/ffmpeg.exe"
+
       - name: Point updates at this repository
         if: steps.ver.outputs.skip != 'true'
         shell: bash

@@ -99,6 +99,7 @@ function start(){
   // Serve the player from inside the app: app://crave/...
   protocol.handle("app", req => {
     const u = new URL(req.url);
+    if (u.pathname === "/proxy" || u.pathname.startsWith("/live-api/")) return liveTV().handle(req);
     let rel = decodeURIComponent(u.pathname);
     if (rel === "/" || rel === "") rel = "/index.html";
     const file = path.normalize(path.join(APP_DIR, rel));
@@ -144,6 +145,7 @@ function createWindow(){
   win.webContents.once("destroyed", () => stopPlaybackFallback(contentsId));
   win.webContents.on("render-process-gone", (_e, d) => {
     stopPlaybackFallback(contentsId);
+    if (liveMod) liveMod.stop();
     crashLog("window " + d.reason + " (exit " + d.exitCode + ")");
     if (d.reason !== "clean-exit" && win && !win.isDestroyed()) setTimeout(() => { try { win.webContents.reload(); } catch {} }, 400);
   });
@@ -609,6 +611,20 @@ ipcMain.handle("sub-start", async (e, { id, input, track, start, dur, format }) 
 });
 ipcMain.handle("sub-stop", (_e, id) => { const j = sstreams.get(id); if (j) { j.stopped = true; try { j.proc && j.proc.kill(); } catch {} } });
 ipcMain.handle("sub-stop-all", () => { for (const j of sstreams.values()) { j.stopped = true; try { j.proc && j.proc.kill(); } catch {} } sstreams.clear(); });
+
+/* ---------- live TV (livetv.js does the work; the screens are app/live/) ---------- */
+let liveMod = null;
+const liveTV = () => liveMod || (liveMod = require("./livetv").create({
+  ffmpeg: ffmpegPath, folder: () => folderFor("clips"), encoder: hwEncoder, encoderArgs: HW_ARGS,
+  onRecorded: r => { if (win && !win.isDestroyed()) win.webContents.send("live-recorded", r); }
+}));
+// A recording is finished and saved before Crave closes.
+let liveClosing = null;
+app.on("before-quit", e => {
+  if (!liveMod || !liveMod.busy()) return;
+  e.preventDefault();
+  if (!liveClosing) liveClosing = Promise.race([liveMod.shutdown(), new Promise(r => setTimeout(r, 120000))]).finally(() => { liveClosing = null; liveMod = null; app.quit(); });
+});
 
 /* ---------- clips: cut a part of what's playing and save it ---------- */
 let clipProc = null, clipCancelled = false;
@@ -1106,7 +1122,7 @@ ipcMain.handle("update-check", async () => {
   if (!autoUpdater) return setUpd({ state: "unavailable" });
   try { await autoUpdater.checkForUpdates(); } catch (e) { setUpd({ state: "error", error: String(e.message || e).slice(0, 200) }); }
 });
-ipcMain.handle("update-install", () => { if (autoUpdater && updState.state === "ready") setImmediate(() => autoUpdater.quitAndInstall(true, true)); });
+ipcMain.handle("update-install", async () => { if (!autoUpdater || updState.state !== "ready") return; if (liveMod) await liveMod.shutdown(); setImmediate(() => autoUpdater.quitAndInstall(true, true)); });
 ipcMain.handle("open-external", (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
 app.whenReady().then(initUpdater);
 
@@ -1114,6 +1130,7 @@ app.whenReady().then(initUpdater);
 app.on("window-all-closed", () => app.quit());
 app.on("will-quit", () => {
   try { if (scache) scache.shutdown(); } catch {}
+  try { if (liveMod) liveMod.stop(); } catch {}
   try { stopAstreams(); for (const j of sstreams.values()) { j.stopped = true; if (j.proc) j.proc.kill(); } } catch {}
   try { if (clipProc) { clipCancelled = true; clipProc.kill(); } } catch {}
   for (const id of playbackJobs.keys()) stopPlaybackFallback(id);

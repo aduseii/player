@@ -51,6 +51,7 @@ swap('"https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/esm/"', 'location.origin + 
 swap('"https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm/"', 'location.origin + "/vendor/core/"');
 if (/https:\/\/(cdn\.jsdelivr|unpkg|fonts\.googleapis)/.test(html)) throw new Error("prepare: a CDN reference is left in the page");
 fs.writeFileSync(path.join(out, "index.html"), html);
+fs.cpSync(path.join(root, "live"), path.join(out, "live"), { recursive: true });   // the Live TV screens
 
 const size = d => fs.readdirSync(d, { withFileTypes: true }).reduce((s, e) => s + (e.isDirectory() ? size(path.join(d, e.name)) : fs.statSync(path.join(d, e.name)).size), 0);
 console.log(`app/ ready: ${(size(out) / 1048576).toFixed(1)} MB`);

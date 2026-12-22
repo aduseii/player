@@ -29,6 +29,8 @@ You need [Node.js](https://nodejs.org) 20 or newer.
 - `src/crave.html` is the player itself, the same page as the web version. Almost every feature is in this file.
 - `scripts/prepare.js` turns it into `app/index.html`, swapping online libraries for local copies so the app works offline.
 - `main.js` runs the window, local file server, bundled ffmpeg, torrent engine, screenshot saving and updates.
+- `livetv.js` is the live TV engine: one connection to the provider, playback, and recording. `scripts/test-live.js` checks it, and the release build runs that before publishing.
+- `live/` holds the Live TV screens, built from `player/` in aduseii/crave-live-tv. Change them there, then copy the build here.
 - `preload.js` is the small bridge the page uses to reach those (`window.craveNative`).
 - `build/icon.ico` and `build/icon.png` are the app icon; replace both to change it.
 - `scripts/after-pack.js` stamps the icon and version details into `Crave.exe`.
@@ -39,6 +41,7 @@ You need [Node.js](https://nodejs.org) 20 or newer.
 - The installer isn't code-signed, so Windows SmartScreen warns on first install ("More info → Run anyway"). Updates install without that prompt.
 - The portable exe can't replace itself; it shows a download link when a new version is out.
 - Screenshots save to `Pictures\Crave` and clips to `Videos\Crave Clips` (both changeable in Settings).
+- Live TV recordings save to the clips folder. While recording, the file ends in `(recording).ts`; it becomes an MP4 when you stop. Your IPTV login stays on this computer.
 - Network logos you add in Settings are stored as PNG files in `%APPDATA%\Crave\logos`. Crave ships no logos of its own. Torrent downloads are temporary and cleared when Crave closes.
 - HDR video (HDR10, HLG, Dolby Vision) plays in true HDR when Windows HDR is on. HDR mode (Natural / Vivid) is a live GPU enhancement for standard videos; on PCs without GPU acceleration it uses a lighter filter.
 - The Windows app tries its built-in decoder first. Its compatibility decoder streams H.264/AAC into a bounded memory buffer for local files, direct links and torrents with a known duration. Seeking outside that buffer restarts decoding near the requested position. HDR10 and HLG are tone-mapped to SDR in this mode.
