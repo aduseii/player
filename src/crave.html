@@ -2624,6 +2624,15 @@ if (N && N.live) {
     clipsList = clipsList.slice(0, 200); store.set("clips", clipsList); renderClips();
     notify({ title: "Recording saved", sub: `${r.name} · ${fmt(r.len)} · ${fmtBytes(r.size)}`, action: { label: "Show", fn: () => N.showItem(r.path) }, ms: 8000 });
   });
+  // Taken on the Fire TV and already saved in the screenshots folder; this adds it to the Screenshots page.
+  N.onTvShot(async s => {
+    const ext = s.path.split(".").pop(), blob = new Blob([s.data], { type: ext === "jpg" ? "image/jpeg" : "image/png" });
+    const shot = { id: s.at + "-" + Math.random().toString(36).slice(2, 6), blob, name: s.name, t: 0, live: true, created: s.at, w: s.w, h: s.h, ext, srcId: "" };
+    shotsMem.unshift(shot);
+    try { await idb("readwrite", st => st.put(shot)); } catch {}
+    renderShots();
+    notify({ img: URL.createObjectURL(blob), title: "Screenshot from your TV", sub: s.name, action: { label: "Show", fn: () => N.showItem(s.path) }, ms: 6000 });
+  });
   $("#liveTab").hidden = $("#homeLive").hidden = false;
   $("#homeLive").onclick = () => switchView("live");
 }

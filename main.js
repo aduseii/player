@@ -616,8 +616,18 @@ ipcMain.handle("sub-stop-all", () => { for (const j of sstreams.values()) { j.st
 let liveMod = null;
 const liveTV = () => liveMod || (liveMod = require("./livetv").create({
   ffmpeg: ffmpegPath, folder: () => folderFor("clips"), encoder: hwEncoder, encoderArgs: HW_ARGS,
-  onRecorded: r => { if (win && !win.isDestroyed()) win.webContents.send("live-recorded", r); }
+  onRecorded: r => { if (win && !win.isDestroyed()) win.webContents.send("live-recorded", r); },
+  onLogin: (u, p) => tvShots && tvShots.login(u, p)
 }));
+// Screenshots taken on the Fire TV come here by themselves while Crave is open.
+let tvShots = null;
+app.whenReady().then(() => {
+  tvShots = require("./tvshots").create({
+    stateFile: path.join(app.getPath("userData"), "tv-shots.json"), folder: () => folderFor("shots"),
+    onSaved: s => { if (win && !win.isDestroyed()) win.webContents.send("tv-shot", s); }
+  });
+  tvShots.start();
+});
 // A recording is finished and saved before Crave closes.
 let liveClosing = null;
 app.on("before-quit", e => {
@@ -1131,6 +1141,7 @@ app.on("window-all-closed", () => app.quit());
 app.on("will-quit", () => {
   try { if (scache) scache.shutdown(); } catch {}
   try { if (liveMod) liveMod.stop(); } catch {}
+  try { if (tvShots) tvShots.stop(); } catch {}
   try { stopAstreams(); for (const j of sstreams.values()) { j.stopped = true; if (j.proc) j.proc.kill(); } } catch {}
   try { if (clipProc) { clipCancelled = true; clipProc.kill(); } } catch {}
   for (const id of playbackJobs.keys()) stopPlaybackFallback(id);

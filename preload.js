@@ -57,6 +57,7 @@ contextBridge.exposeInMainWorld("craveNative", {
   },
   live: true,
   onLiveRecorded: cb => ipcRenderer.on("live-recorded", (_e, r) => cb(r)),
+  onTvShot: cb => ipcRenderer.on("tv-shot", (_e, s) => cb(s)),
   clipCancel: () => ipcRenderer.invoke("clip-cancel"),
   showItem: p => ipcRenderer.invoke("show-item", p),
   openItem: p => ipcRenderer.invoke("open-item", p),

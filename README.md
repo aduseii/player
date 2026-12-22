@@ -30,6 +30,7 @@ You need [Node.js](https://nodejs.org) 20 or newer.
 - `scripts/prepare.js` turns it into `app/index.html`, swapping online libraries for local copies so the app works offline.
 - `main.js` runs the window, local file server, bundled ffmpeg, torrent engine, screenshot saving and updates.
 - `livetv.js` is the live TV engine: one connection to the provider, playback, and recording. `scripts/test-live.js` checks it, and the release build runs that before publishing.
+- `tvshots.js` collects screenshots taken on the Fire TV over the home network while Crave is open. The TV's half is `Shots.java` in aduseii/crave-live-tv; `player/test/shots.js` there checks both together.
 - `live/` holds the Live TV screens, built from `player/` in aduseii/crave-live-tv. Change them there, then copy the build here.
 - `preload.js` is the small bridge the page uses to reach those (`window.craveNative`).
 - `build/icon.ico` and `build/icon.png` are the app icon; replace both to change it.
@@ -41,6 +42,7 @@ You need [Node.js](https://nodejs.org) 20 or newer.
 - The installer isn't code-signed, so Windows SmartScreen warns on first install ("More info → Run anyway"). Updates install without that prompt.
 - The portable exe can't replace itself; it shows a download link when a new version is out.
 - Screenshots save to `Pictures\Crave` and clips to `Videos\Crave Clips` (both changeable in Settings).
+- Screenshots from the Fire TV save to the same folder. Both must be signed in to the same IPTV line and on the same network. Crave keeps a key made from the login (`tv-shots.json`), never the login itself.
 - Live TV recordings save to the clips folder. While recording, the file ends in `(recording).ts`; it becomes an MP4 when you stop. Your IPTV login stays on this computer.
 - Network logos you add in Settings are stored as PNG files in `%APPDATA%\Crave\logos`. Crave ships no logos of its own. Torrent downloads are temporary and cleared when Crave closes.
 - HDR video (HDR10, HLG, Dolby Vision) plays in true HDR when Windows HDR is on. HDR mode (Natural / Vivid) is a live GPU enhancement for standard videos; on PCs without GPU acceleration it uses a lighter filter.

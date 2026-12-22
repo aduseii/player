@@ -48,7 +48,7 @@ function readStreams(text){
 const langs = quiet(() => new Intl.DisplayNames(["en"], { type: "language" }));
 function langName(code, i){ let n = ""; if (code && code !== "und") n = quiet(() => langs.of(code)) || code; return n && n !== code ? n : n ? n.toUpperCase() : `Sound ${i + 1}`; }
 
-function create({ ffmpeg, folder, tmp, encoder = async () => null, encoderArgs = {}, onRecorded = () => {} }){
+function create({ ffmpeg, folder, tmp, encoder = async () => null, encoderArgs = {}, onRecorded = () => {}, onLogin = () => {} }){
   let hub = null, out = null, rec = null, turn = 0, ids = 0, closedAt = 0;
   const run = (args, stdio = ["pipe", "pipe", "pipe"]) => { const p = spawn(ffmpeg(), ["-hide_banner", ...args], { windowsHide: true, stdio }); p.on("error", () => {}); if (p.stdin) p.stdin.on("error", () => {}); return p; };
 
@@ -231,6 +231,7 @@ function create({ ffmpeg, folder, tmp, encoder = async () => null, encoderArgs =
         case "/live-api/stop": stop(); return json({ ok: true });
         case "/live-api/record": return json(record(b));
         case "/live-api/record-stop": recordStop(); return json({ ok: true });
+        case "/live-api/tv-login": onLogin(String(b.u || ""), String(b.p || "")); return json({ ok: true });
         default: return json({}, 404);
       }
     } catch (e) { return json({ error: e.message }, 503); }
