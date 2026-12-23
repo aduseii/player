@@ -37,14 +37,14 @@ function neighbours(nets = os.networkInterfaces()){
 }
 
 function create({ stateFile, folder, onSaved = () => {}, hosts = neighbours, port = PORT, every = EVERY }){
-  let state = quiet(() => JSON.parse(fs.readFileSync(stateFile, "utf8"))) || {}, timer = null, busy = false, looked = 0, over = false;
+  let state = quiet(() => JSON.parse(fs.readFileSync(stateFile, "utf8"))) || {}, timer = null, busy = false, looked = 0, search = 0, over = false;
   const saved = new Set();        // already on disk, in case the TV did not hear that we have them
   const save = () => quiet(() => { fs.mkdirSync(path.dirname(stateFile), { recursive: true }); fs.writeFileSync(stateFile, JSON.stringify(state)); });
   const key = () => state.key ? Buffer.from(state.key, "hex") : null;
 
   function login(u, p){
     const k = u ? mac("crave-shots 1", `${u}\n${p}`).toString("hex") : ""; if (k === (state.key || "")) return;
-    state = k ? { key: k } : {}; looked = 0; save(); soon(0);
+    state = k ? { key: k } : {}; looked = search = 0; save(); soon(0);
   }
   async function talk(ip){
     const hi = await request(ip, port, "GET", "/crave", {}, 2500); const j = quiet(() => JSON.parse(hi.body.toString("latin1")));
@@ -77,14 +77,17 @@ function create({ stateFile, folder, onSaved = () => {}, hosts = neighbours, por
     let f = path.join(dir, `${base}.${ext}`), n = 2; while (fs.existsSync(f)) f = path.join(dir, `${base} (${n++}).${ext}`);
     const tmp = f + ".part"; fs.writeFileSync(tmp, data); fs.renameSync(tmp, f); return f;
   }
-  // Looks for the TV: first where it was last time, then at every address nearby (at most once a minute, less often once it was found before).
+  // Asks the TV where it was last time. If it is not there, looks around on the side: at most once a minute, less often once a TV was found before.
   async function round(){
     if (!state.key) return;
-    if (state.ip) { try { if (await collect(state.ip)) return; } catch { /* off, asleep, or it has a new address */ } }
-    if (Date.now() - looked < (state.ip ? 180000 : 60000)) return; looked = Date.now();
-    const list = hosts().filter(ip => ip !== state.ip), found = [];
-    await Promise.all(Array.from({ length: 48 }, async () => { while (list.length && !over) { const ip = list.shift(); if (await knock(ip, port, 900)) found.push(ip); } }));
-    for (const ip of found) { try { if (await collect(ip)) { state.ip = ip; save(); return; } } catch { /* some other device, or a TV with another login */ } }
+    if (state.ip) { try { if (await collect(state.ip)) { search = 0; return; } } catch { /* off, asleep, or it has a new address */ } }
+    if (!search && Date.now() - looked >= (state.ip ? 180000 : 60000)) lookAround();
+  }
+  async function lookAround(){
+    const me = search = looked = Date.now(), k = state.key, list = hosts().filter(ip => ip !== state.ip), on = () => !over && search === me && state.key === k;
+    const ours = async ip => { try { const ask = await knock(ip, port, 900) && on() && await talk(ip); if (ask) { await ask("GET", "/list"); return true; } } catch { /* some other device, or a TV with another login */ } return false; };
+    await Promise.all(Array.from({ length: 48 }, async () => { while (list.length && on()) { const ip = list.shift(); if (await ours(ip) && on()) { state.ip = ip; search = 0; save(); soon(0); } } }));
+    if (search === me) search = 0;
   }
   function soon(ms){ clearTimeout(timer); if (!over) timer = setTimeout(tick, ms); }
   async function tick(){ if (busy) return soon(500); busy = true; try { await round(); } catch { /* next time */ } busy = false; soon(every); }

@@ -139,7 +139,7 @@ function createWindow(){
     }
   });
   win.once("ready-to-show", () => win.show());
-  win.webContents.on("did-finish-load", () => { if (pendingOpen.length) { win.webContents.send("open", pendingOpen); pendingOpen = []; } });
+  win.webContents.on("did-finish-load", () => { if (tvShots) tvShots.start(); if (pendingOpen.length) { win.webContents.send("open", pendingOpen); pendingOpen = []; } });
   // if the page crashes (often the graphics driver), log why and bring the window back instead of leaving it blank
   const contentsId = win.webContents.id;
   win.webContents.once("destroyed", () => stopPlaybackFallback(contentsId));
@@ -619,14 +619,13 @@ const liveTV = () => liveMod || (liveMod = require("./livetv").create({
   onRecorded: r => { if (win && !win.isDestroyed()) win.webContents.send("live-recorded", r); },
   onLogin: (u, p) => tvShots && tvShots.login(u, p)
 }));
-// Screenshots taken on the Fire TV come here by themselves while Crave is open.
+// Screenshots taken on the Fire TV come here by themselves while Crave is open (it starts looking once the window has loaded).
 let tvShots = null;
 app.whenReady().then(() => {
   tvShots = require("./tvshots").create({
     stateFile: path.join(app.getPath("userData"), "tv-shots.json"), folder: () => folderFor("shots"),
     onSaved: s => { if (win && !win.isDestroyed()) win.webContents.send("tv-shot", s); }
   });
-  tvShots.start();
 });
 // A recording is finished and saved before Crave closes.
 let liveClosing = null;
