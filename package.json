@@ -1,6 +1,6 @@
 {
   "name": "crave",
-  "version": "1.47.0",
+  "version": "1.47.1",
   "description": "Crave video player",
   "shell": "1.43.0",
   "main": "boot.js",
