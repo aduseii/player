@@ -412,9 +412,6 @@ async function drawHome(box){
   homeBusy = (async () => { try { if (!state) await refreshState(ask("state")); homeRows.draw(); if (state.stale) await refreshState(ask("refresh")); } catch {} homeRows.draw(); })(); await homeBusy; homeBusy = null; libTabs(C.libSeg, "library");
 }
 C.attach({
-  // the "Yours" lane of the Live TV guide
-  yours: () => continueItems("", () => {}).filter(x => x.m).map(x => ({ id: x.m.id, key: x.key, name: x.name, note: [x.m.type === "movie" ? "" : x.line, x.sub].filter(Boolean).join(", "), part: x.part })),
-  openYours: key => { const x = continueItems("", () => {}).find(y => y.key === key); if (x) x.go(); },
   home: drawHome, browse,
   shown, resume, another, lighter, playSaved: id => { const d = DL && DL.byId(id); if (d) playSaved(d); }, finished: e => { if (e.title.id) setWatched(e.title.video, true); },
   search: async t => { while (stack.length > 1) { const p = stack.pop(); if (p.leave) p.leave(); } if (first) draw(); if (!state) await refreshState(ask("state")); if (first) first.find(t); },
