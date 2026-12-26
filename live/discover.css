@@ -50,3 +50,4 @@
 .over .lg{margin-bottom:1rem;flex:none}
 .over.pict .btns{flex-wrap:nowrap;white-space:nowrap}.over.pict.show .plot{-webkit-line-clamp:2}
 .over.pict .eps{flex:none;height:19.2rem}
+.link .num{font:700 8rem/1.1 var(--font,Bricolage),sans-serif;letter-spacing:.08em;color:var(--fg);margin:1.6rem 0;font-variant-numeric:tabular-nums}.link h1{white-space:nowrap}.link .btns{margin-top:2.4rem}

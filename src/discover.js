@@ -30,17 +30,21 @@ const readable = new Map();
 function pixels(src, w, h1){
   const key = src + w; if (readable.has(key)) return readable.get(key);
   const p = new Promise(ok => { const i = new Image(); i.crossOrigin = "anonymous"; i.onerror = () => ok(null);
-    i.onload = () => { try { const c = document.createElement("canvas"); c.width = w; c.height = h1; const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(i, 0, 0, w, h1); ok(x.getImageData(0, 0, w, h1).data); } catch { ok(null); } }; i.src = src; });
+    i.onload = () => { try { const c = document.createElement("canvas"); c.width = w; c.height = h1; const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(i, 0, 0, w, h1); const d = x.getImageData(0, 0, w, h1).data; d.shape = i.naturalWidth / i.naturalHeight; ok(d); } catch { ok(null); } }; i.src = src; });
   readable.set(key, p); return p;
 }
-// The title's own logo without its empty edges, and white if it was drawn in black. Its name in our font when there is none.
+// Pictures with their own title painted in, where the logo would say it twice.
+const TITLED = /\btt0208003\b/, over = (M, name) => M && TITLED.test(M.background) ? "" : logo(M && M.logo, name);
+// The title's own logo without its empty edges, and white if it is too dark to read on black. Every logo covers about the same
+// area, so a square one is not much bigger than a long thin one. Its name in our font when there is none.
 function logo(src, name){
   const box = h("span", { class: "dv-logoart" }, h("span", { class: "dv-name" }, name)); if (!src) return box;
-  const i = h("img", { alt: name }); i.onload = () => box.replaceChildren(i);
-  pixels(src, 160, 62).then(d => {
-    if (d) { let l = 160, r = 0, t = 62, b = 0, top1 = 0, n = 0;
-      for (let y = 0; y < 62; y++) for (let x = 0; x < 160; x++) { const k = (y * 160 + x) * 4; if (d[k + 3] < 24) continue; n++; l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y); if (d[k + 3] > 120) top1 = Math.max(top1, .3 * d[k] + .59 * d[k + 1] + .11 * d[k + 2]); }
-      if (!n) return; i.style.objectViewBox = `inset(${t / .62}% ${(159 - r) / 1.6}% ${(61 - b) / .62}% ${l / 1.6}%)`; if (top1 < 70) i.style.filter = "brightness(0) invert(1)"; }
+  const i = h("img", { alt: name }); let shape = 800 / 310;
+  i.onload = () => { box.replaceChildren(i); const A = box.clientHeight ? box.clientWidth / box.clientHeight : 2.9, f = Math.min(1, Math.sqrt(.55 / Math.min(A / shape, shape / A))); i.style.width = i.style.height = `${f * 100}%`; };
+  pixels(src, 200, 78).then(d => {
+    if (d) { let l = 200, r = 0, t = 78, b = 0, light = 0, n = 0, any = 0;
+      for (let y = 0; y < 78; y++) for (let x = 0; x < 200; x++) { const k = (y * 200 + x) * 4; if (d[k + 3] < 60) continue; any++; l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y); if (d[k + 3] > 120) { n++; if (Math.max(.3 * d[k] + .59 * d[k + 1] + .11 * d[k + 2], d[k] * .55) > 80) light++; } }
+      if (!any) return; shape = (r - l + 1) / 200 * d.shape / ((b - t + 1) / 78); i.style.objectViewBox = `inset(${t / .78}% ${(199 - r) / 2}% ${(77 - b) / .78}% ${l / 2}%)`; if (light < n * .3) i.style.filter = "brightness(0) invert(1)"; }
     i.src = src; });
   return box;
 }
@@ -118,7 +122,7 @@ function openRow(name, items, { big, more } = {}){
     if (x.m) try { M = await details(x.m); } catch {}
     if (!b.isConnected && !quiet) return; const art = (M && M.background) || x.art;
     if (!b.wide.firstChild) { const im = h("img", { class: "oc-a", alt: "" }); im.onload = () => b.classList.add("ready"); if (art) im.src = art; else b.classList.add("bare");
-      b.wide.append(im, h("i", { class: "oc-s" }), logo(M && M.logo, x.name)); if (x.part) b.wide.append(h("i", { class: "dv-part" }, h("b", { style: `width:${Math.round(x.part * 100)}%` }))); }
+      b.wide.append(im, h("i", { class: "oc-s" }), over(M, x.name)); if (x.part) b.wide.append(h("i", { class: "dv-part" }, h("b", { style: `width:${Math.round(x.part * 100)}%` }))); }
     if (on !== i) return; if (big) { caption(x, M); el.art = art; if (el.offsetParent) tint(art); }
     if (!quiet) { const see = () => { if (on !== i) return; const o = at(i), end = o + H() * 16 / 9 + (cells[0].offsetLeft - track.offsetLeft) * 2 - track.clientWidth; if (end > track.scrollLeft + 1) slide(end); else if (o < track.scrollLeft - 1) slide(o); }; see(); setTimeout(see, 500); }
   }
@@ -256,7 +260,7 @@ function titlePage(m, at){
     const g = M.genres[0], c = g && state && state.catalogs.find(c => c.type === M.type && c.browse && c.genres.includes(g)); if (!c) return;
     let l; try { l = (await ask("catalog", c.key, { genre: g })).filter(x => x.id !== M.id).slice(0, 10); } catch { return; } if (l.length < 3) return;
     alike.replaceChildren(h("section", { class: "dv-alike" }, h("h2", {}, "More like this"), h("div", { class: "dv-wides" }, l.map(x => { const b = h("button", { type: "button", class: "wt", onclick: () => open(titlePage(x)), "aria-label": x.name }, h("span", { class: "dv-noart" }, x.name));
-      details(x).then(X => { if (!X.background) return; const i = h("img", { alt: "", src: X.background }); i.onload = () => b.replaceChildren(i, h("i", { class: "oc-s" }), logo(X.logo, x.name)); }).catch(() => {}); return b; }))));
+      details(x).then(X => { if (!X.background) return; const i = h("img", { alt: "", src: X.background }); i.onload = () => b.replaceChildren(i, h("i", { class: "oc-s" }), over(X, x.name)); }).catch(() => {}); return b; }))));
   }
   async function enter(){
     try { M = await details(m); } catch (e) { box.replaceChildren(h("p", { class: "dv-note bad" }, e.message), btn("Try again", enter, "sm")); return; }
