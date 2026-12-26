@@ -126,7 +126,7 @@ function start(){
 function createWindow(){
   win = new BrowserWindow({
     width: 1360, height: 860, minWidth: 420, minHeight: 420,
-    backgroundColor: (applySavedTheme(), savedTheme() === "light" ? "#eef1f8" : "#0c0b14"), title: "Crave", show: false,
+    backgroundColor: (applySavedTheme(), savedTheme() === "light" ? "#ffffff" : "#0f0f0f"), title: "Crave", show: false,
     icon: path.join(__dirname, "build", "icon.png"),
     autoHideMenuBar: true,
     webPreferences: {

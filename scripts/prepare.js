@@ -19,10 +19,8 @@ for (const f of ["ffmpeg-core.js", "ffmpeg-core.wasm"]) copy(nm("@ffmpeg/core/di
 
 // Fonts: same families the web page loads from Google Fonts.
 const fontSets = [
-  ["@fontsource-variable/bricolage-grotesque", ["opsz.css"], [["Bricolage Grotesque Variable", "Bricolage Grotesque"]]],
-  ["@fontsource/figtree", ["400.css", "500.css", "600.css"], []],
-  ["@fontsource/jetbrains-mono", ["400.css", "500.css"], []],
-  ["@fontsource-variable/inter", ["index.css"], [["Inter Variable", "Inter"]]]
+  ["@fontsource-variable/roboto", ["wght.css"], [["Roboto Variable", "Roboto"]]],
+  ["@fontsource/figtree", ["400.css", "500.css", "600.css"], []]   // subtitles, when Netflix Sans isn't installed
 ];
 let css = "";
 for (const [pkg, files, renames] of fontSets) {
@@ -51,9 +49,9 @@ swap('"https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/esm/"', 'location.origin + 
 swap('"https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm/"', 'location.origin + "/vendor/core/"');
 if (/https:\/\/(cdn\.jsdelivr|unpkg|fonts\.googleapis)/.test(html)) throw new Error("prepare: a CDN reference is left in the page");
 // Movies and shows: only the desktop app has the add-on engine, so the web page does without these.
-swap("</head>", '<link rel="stylesheet" href="discover.css">\n</head>');
+swap("</head>", '<link rel="stylesheet" href="look.css">\n<link rel="stylesheet" href="discover.css">\n</head>');
 html = html.replace(/<\/body>(?![\s\S]*<\/body>)/, '<script src="discover.js"></script>\n</body>');
-for (const f of ["discover.js", "discover.css"]) fs.copyFileSync(path.join(root, "src", f), path.join(out, f));
+for (const f of ["discover.js", "discover.css", "look.css"]) fs.copyFileSync(path.join(root, "src", f), path.join(out, f));
 fs.writeFileSync(path.join(out, "index.html"), html);
 fs.cpSync(path.join(root, "live"), path.join(out, "live"), { recursive: true });   // the Live TV screens
 

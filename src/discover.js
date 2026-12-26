@@ -12,7 +12,7 @@ function h(tag, props, ...kids){
   el.append(...kids.flat(9).filter(x => x != null && x !== false && x !== "")); return el;
 }
 function icon(d){ const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("class", "i"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); for (const x of d.split("|")) { const p = document.createElementNS(s.namespaceURI, "path"); p.setAttribute("d", x); s.append(p); } return s; }
-const I = { back: "M15 5l-7 7 7 7", play: "M7 4.5v15l12-7.5z", gear: "M4 7h9M17 7h3M4 17h3M11 17h9|M15 4.5v5M9 14.5v5", x: "M6 6l12 12M18 6L6 18", plus: "M12 5v14M5 12h14", check: "M5 12.5l4.5 4.5L19 7.5", up: "M6 15l6-6 6 6", down: "M6 9l6 6 6-6", search: "M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM20 20l-4.5-4.5" };
+const I = { back: "M15 5l-7 7 7 7", play: "M7 4.5v15l12-7.5z", gear: "M4 7h9M17 7h3M4 17h3M11 17h9|M15 4.5v5M9 14.5v5", x: "M6 6l12 12M18 6L6 18", plus: "M12 5v14M5 12h14", check: "M5 12.5l4.5 4.5L19 7.5", up: "M6 15l6-6 6 6", down: "M6 9l6 6 6-6", left: "M15 5l-7 7 7 7", right: "M9 5l7 7-7 7" };
 const playIcon = () => { const s = icon(I.play); s.firstChild.setAttribute("fill", "currentColor"); return s; };
 const btn = (label, onclick, cls = "", more = {}) => h("button", { type: "button", class: `btn ${cls}`.trim(), onclick, ...more }, label);
 const iconBtn = (d, label, onclick, more = {}) => h("button", { type: "button", class: "iconbtn", title: label, "aria-label": label, onclick, ...more }, d === "play" ? playIcon() : icon(d));
@@ -56,23 +56,25 @@ root.addEventListener("keydown", e => { if (e.key === "Escape" && stack.length >
 async function refreshState(ask1){ state = await ask1; return state; }
 
 /* ---------------- browsing ---------------- */
-const card = (m, onclick, sub, part, drop) => h("div", { class: "dv-card" }, h("button", { type: "button", class: "dv-hit", onclick, title: m.name }, pic(m.poster, m.name, m.wide ? "wide" : ""), part ? h("i", { class: "dv-part" }, h("b", { style: `width:${Math.round(part * 100)}%` })) : null, h("span", { class: "n" }, m.name), h("span", { class: "s" }, sub != null ? sub : [m.year, m.rating && `★ ${m.rating}`].filter(Boolean).join("  ·  "))), drop || null);
+const card = (m, onclick, sub, part, drop) => h("div", { class: "dv-card" }, h("button", { type: "button", class: "dv-hit", onclick, title: m.name }, pic(m.poster, m.name, m.wide ? "wide" : ""), part ? h("i", { class: "dv-part" }, h("b", { style: `width:${Math.round(part * 100)}%` })) : null, h("span", { class: "n" }, m.name), h("span", { class: "s" }, sub != null ? sub : String(m.year || "").replace(/[-–]$/, ""))), drop || null);
 const titleCard = m => card(m, () => open(titlePage(m)));
 function shelf(name, more){
-  const row = h("div", { class: "dv-row" }), el = h("section", { class: "dv-shelf" }, h("div", { class: "hs-head" }, h("h2", {}, name), more ? h("button", { type: "button", class: "linkbtn", onclick: more, "aria-label": `See all: ${name}` }, "See all") : null), row);
+  const row = h("div", { class: "dv-row" }), go = d => () => row.scrollBy({ left: d * (row.clientWidth - 160), behavior: "smooth" }), prev = iconBtn(I.left, "Back", go(-1), { class: "dv-arrow prev" }), next = iconBtn(I.right, "More", go(1), { class: "dv-arrow next" });
+  const ends = () => { prev.hidden = row.scrollLeft < 8; next.hidden = row.scrollLeft + row.clientWidth > row.scrollWidth - 8; }; row.addEventListener("scroll", ends, { passive: true }); new ResizeObserver(ends).observe(row); new MutationObserver(ends).observe(row, { childList: true });
+  const el = h("section", { class: "dv-shelf" }, h("div", { class: "hs-head" }, h("h2", {}, name), more ? h("button", { type: "button", class: "linkbtn", onclick: more, "aria-label": `See all: ${name}` }, "See all") : null), h("div", { class: "dv-rail" }, row, prev, next));
   return { el, row };
 }
 function home(){
-  const q = h("input", { type: "text", spellcheck: "false", placeholder: "Search movies and shows", "aria-label": "Search movies and shows" }), body = h("div", { class: "dv-body" });
-  const seg = h("div", { class: "seg", role: "radiogroup", "aria-label": "What to show" }); let turn = 0, timer = 0;
+  let q = ""; const body = h("div", { class: "dv-body" });
+  const seg = h("div", { class: "seg", role: "radiogroup", "aria-label": "What to show" }); let turn = 0;
   const TABS = [["all", "All"], ["movie", "Movies"], ["series", "Shows"], ["mine", "My list"], ["files", "My files"]];
-  const el = h("div", { class: "dv" }, h("div", { class: "dv-bar" }, h("label", { class: "home-search" }, icon(I.search), q), seg, h("button", { type: "button", class: "btn", onclick: () => open(setupPage()) }, icon(I.gear), "Add-ons and sources")), body);
-  function tabs(){ seg.replaceChildren(...TABS.filter(t => t[0] !== "files" || (state && state.debrid.some(d => d.linked))).map(([id, n]) => h("button", { type: "button", role: "radio", "aria-checked": String(!q.value.trim() && id === mode), onclick: () => { mode = id; C.store.set("dvmode", id); q.value = ""; render(); } }, n))); }
+  const el = h("div", { class: "dv" }, h("div", { class: "dv-bar" }, seg, h("span", { class: "grow" }), h("button", { type: "button", class: "btn", onclick: () => open(setupPage()) }, icon(I.gear), "Add-ons")), body);
+  function tabs(){ seg.replaceChildren(...TABS.filter(t => t[0] !== "files" || (state && state.debrid.some(d => d.linked))).map(([id, n]) => h("button", { type: "button", role: "radio", "aria-checked": String(!q && id === mode), onclick: () => { mode = id; C.store.set("dvmode", id); q = ""; C.clearSearch(); render(); } }, n))); }
   const wants = t => mode === "all" || (mode === "movie") === (t === "movie");
   const resumeShelf = () => { const l = resumeList(mode === "all" ? "" : mode); if (!l.length) return null; const s = shelf("Continue watching");
     s.row.append(...l.slice(0, 20).map(x => card({ name: x.t.name, poster: x.t.poster }, () => (x.next ? playNext(x.t) : resume(x.e)), x.sub, x.part, iconBtn(I.x, `Remove ${x.t.name} from Continue watching`, () => { x.e.hide = true; C.changed(); render(true); }, { class: "dv-drop" })))); return s.el; };
   function render(quiet){
-    if (!state) return; tabs(); const me = ++turn, text = q.value.trim();
+    if (!state) return; tabs(); const me = ++turn, text = q;
     if (text.length > 1) { search(text, me); return; }
     if (mode === "files") { cloud(me); return; }
     if (mode === "mine") { body.replaceChildren(mine.length ? h("div", { class: "dv-grid" }, mine.map(titleCard)) : h("div", { class: "blank" }, h("strong", {}, "Your list is empty"), "Open a movie or show and choose Add to My list.")); return; }
@@ -101,9 +103,7 @@ function home(){
     const box = h("div", { class: "dv-list" }), show = t => box.replaceChildren(...r.files.filter(f => f.name.toLowerCase().replace(/[._]/g, " ").includes(t)).slice(0, 300).map(f => fileRow(f.name, [f.from, size(f.size), f.at && day(f.at)], () => open(filesPage(f))))); show("");
     body.replaceChildren(...[...r.failed.map(f => h("p", { class: "dv-note bad" }, f)), r.files.length ? h("input", { class: "search", type: "search", placeholder: "Filter your files", "aria-label": "Filter your files", oninput: e => show(e.target.value.trim().toLowerCase()) }) : null, r.files.length ? box : r.failed.length ? null : h("div", { class: "blank" }, h("strong", {}, "No finished files"), "What you save in your debrid account shows up here.")].filter(Boolean));
   }
-  q.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(render, 350); });
-  q.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") { clearTimeout(timer); render(); } if (e.key === "Escape") { q.value = ""; render(); } });
-  return { el, again: () => { tabs(); if (!q.value.trim() && mode !== "files") render(mode !== "mine"); }, render, find: t => { q.value = t; render(); } };
+  return { el, again: () => { tabs(); if (!q && mode !== "files") render(mode !== "mine"); }, render, find: t => { q = t.trim(); render(); } };
 }
 const fileRow = (name, bits, onclick) => h("button", { type: "button", class: "dv-file", onclick }, h("b", {}, name), h("span", {}, bits.filter(Boolean).join("  ·  ")));
 function listPage(c, name){
@@ -131,7 +131,7 @@ function filesPage(item){
 function titlePage(m, at){
   const info = h("div", { class: "dv-info" }), box = h("div", {}, loading("Loading…")), art = h("div", { class: "dv-art" }), acts = h("div", { class: "hero-a" }); let M = null, season = null, src = null;
   const el = h("div", { class: "dv" }, h("div", { class: "dv-bar" }, backBtn()), h("div", { class: "dv-hero" }, art, h("div", { class: "dv-head" }, pic(m.poster, m.name, "dv-poster"), info)), box);
-  const facts = () => [M.year.replace(/[-–]$/, " to now").replace(/-/, "–"), M.runtime, M.rating && `★ ${M.rating}`, M.genres.slice(0, 3).join(", ")].filter(Boolean).join("   ·   ");
+  const facts = () => [M.year.replace(/[-–]$/, " to now").replace(/-/, "–"), M.runtime, M.rating && `IMDb ${M.rating}`, M.genres.slice(0, 3).join(", ")].filter(Boolean).join("   ·   ");
   function head(){
     info.replaceChildren(h("h1", {}, M ? M.name : m.name), M ? h("p", { class: "dv-facts" }, facts()) : "", M && M.about ? h("p", { class: "dv-about" }, M.about) : "", M && M.cast.length ? h("p", { class: "dv-facts" }, "With " + M.cast.slice(0, 4).join(", ")) : "", acts);
     if (!M) return; const list = btn([icon(inList(M.id) ? I.check : I.plus), inList(M.id) ? "In My list" : "Add to My list"], () => { toggleMine(M); head(); }, "", { "aria-pressed": String(inList(M.id)) });
@@ -217,7 +217,7 @@ function sources(M, v){
   function go(s){ start(t, s, () => order(r ? r.rows : [], s)); }   // r keeps filling up while the first one already plays
   function row(s){
     const words = [s.source, ...s.hdr, s.codec, s.audio.join(" ")].filter(Boolean), from = [...new Set([s.from, ...s.spares.map(x => x.from)])], langs = s.langs.filter(l => l !== "en" || s.langs.length > 1).map(l => { try { return new Intl.DisplayNames(["en"], { type: "language" }).of(l); } catch { return l; } });
-    return h("button", { type: "button", class: `dv-s${s.cached === false ? " wait" : ""}`, onclick: () => go(s), title: s.file || s.name }, h("b", { class: "dv-res" }, resName(s.res)), h("span", { class: "dv-sm" }, h("span", { class: "dv-st" }, words.length ? words.join("  ·  ") : s.name.replace(/\s+/g, " ") || "Video"), h("span", { class: "dv-sf" }, s.file || s.about.replace(/\s+/g, " ")), h("span", { class: "dv-sf" }, [from.join(" + "), s.service, langs.slice(0, 4).join(", "), s.spares.length && `${s.spares.length} spare ${s.spares.length > 1 ? "copies" : "copy"}`].filter(Boolean).join("  ·  "))), h("span", { class: "dv-sz" }, size(s.size), s.cached === false ? h("small", {}, "Not ready yet") : ""));
+    return h("button", { type: "button", class: `dv-s${s.cached === false ? " wait" : ""}`, onclick: () => go(s), title: s.file || s.name }, h("b", { class: "dv-res" }, resName(s.res)), h("span", { class: "dv-sm" }, h("span", { class: "dv-st" }, words.length ? words.map(w => h("span", {}, w)) : s.name.replace(/\s+/g, " ") || "Video"), h("span", { class: "dv-sf" }, s.file || s.about.replace(/\s+/g, " ")), h("span", { class: "dv-sf" }, [from.join(" + "), s.service, langs.slice(0, 4).join(", "), s.spares.length && `${s.spares.length} spare ${s.spares.length > 1 ? "copies" : "copy"}`].filter(Boolean).join("  ·  "))), h("span", { class: "dv-sz" }, size(s.size), s.cached === false ? h("small", {}, "Not ready yet") : ""));
   }
   function show(x){
     if (gone) return; r = x; if (wantFirst && x.rows.length && x.rows[0].cached !== false) { wantFirst = false; go(x.rows[0]); }
@@ -283,9 +283,19 @@ async function shown(){
   if (opened) { if (top() && top().again) top().again(); return; } opened = true; first = home(); stack = [first]; draw(); first.el.lastChild.replaceChildren(loading("Loading…"));
   try { await refreshState(ask("state")); if (state.stale) { if (state.catalogs.length) first.render(); await refreshState(ask("refresh")); } first.render(); } catch (e) { opened = false; first.el.lastChild.replaceChildren(h("p", { class: "dv-note bad" }, e.message)); }
 }
+// Home shows the first lists of the catalogue; a title opens on the Movies & shows page
+let listed = false;
+async function lists(box){
+  if (listed) return; listed = true;
+  try { if (!state) await refreshState(ask("state")); if (state.stale) await refreshState(ask("refresh")); } catch { listed = false; return; }
+  const l = state.catalogs.filter(c => c.browse).slice(0, 4), kind = c => (c.type === "movie" ? "movies" : c.type === "series" ? "shows" : c.type);
+  box.replaceChildren(...l.map(c => { const s = shelf(l.some(d => d !== c && d.name === c.name) ? `${c.name} ${kind(c)}` : c.name); s.row.append(...Array.from({ length: 9 }, () => h("div", { class: "dv-card ghost" }, h("span", { class: "dv-pic" }))));
+    ask("catalog", c.key, {}).then(m => { if (m.length) s.row.replaceChildren(...m.slice(0, 30).map(x => card(x, () => { C.show(); while (stack.length > 1) stack.pop(); open(titlePage(x)); }))); else s.el.remove(); }, () => { s.el.remove(); listed = false; }); return s.el; }));
+}
 C.attach({
+  lists,
   shown, resume, another, lighter, finished: e => { if (e.title.id) setWatched(e.title.video, true); },
-  search: async t => { while (stack.length > 1) back(); if (!state) await refreshState(ask("state")); first.find(t); },
+  search: async t => { while (stack.length > 1) back(); if (!state) await refreshState(ask("state")); if (first) first.find(t); },
   sources: t => { if (!t.id) return; const p = top(); if (p && p.video === t.video) return; while (stack.length > 1) stack.pop(); open(titlePage({ id: t.id, type: t.type, name: t.name, poster: t.poster }, t.season != null ? t.video : null)); }
 });
 })();
