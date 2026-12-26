@@ -60,6 +60,11 @@ jobs:
         shell: bash
         run: node scripts/test-addons.js
 
+      - name: Check links on slow and failing servers
+        if: steps.ver.outputs.skip != 'true'
+        shell: bash
+        run: node scripts/test-stream.js || node scripts/test-stream.js   # it measures time, so a busy machine gets a second go
+
       - name: Point updates at this repository
         if: steps.ver.outputs.skip != 'true'
         shell: bash

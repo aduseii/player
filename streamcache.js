@@ -107,8 +107,8 @@ class Stream {
       if (run.ctl.signal.aborted) continue;
       let c = s; while (c < run.end && this.have[c]) c++; if (c >= run.end) continue;
       const blocking = (this.waiters.get(c) || []).some(w => w.reader.playback), soon = blocking || this.waiters.has(c) || (c >= this.focus && c < this.focus + SOON), again = this.trouble.get(c) || 0;
-      // more patience each time the same piece fails, so a server that is simply slow still gets there
-      const patience = Math.min(12000, Math.max(blocking ? 900 : soon ? 1500 : 4000, lag * 4) * 2 ** again), quiet = now - run.last > patience, age = now - (run.first || now);
+      // more patience each time the same piece fails (from the second time when the other connections are fine), so a server that is simply slow still gets there
+      const patience = Math.min(12000, Math.max(blocking ? 900 : soon ? 1200 : 4000, lag * 4) * 2 ** (usual ? Math.max(0, again - 1) : again)), quiet = now - run.last > patience, age = now - (run.first || now);
       const crawl = usual && again < 3 && age > patience && pace(run) < usual / 4;
       if (quiet || crawl) { this.trouble.set(c, again + 1); run.ctl.abort(quiet ? "silent" : "slow"); cut = true; }
     }
