@@ -1630,6 +1630,18 @@ let statsTimer = null;
 let queue = [];           // [{kind,url,name,file?}]
 
 function lib(id){ return library.find(x => x.id === id); }
+// Films and episodes of the IPTV line. They belong to Live TV: Home and Movies & shows leave them out. Older entries only have their address.
+const LINE_URL = /^https?:\/\/.+\/(movie|series)\/[^/]+\/[^/]+\/(\d+)\.(\w+)$/;
+const ofLine = e => !!(e.tv || (!e.title && LINE_URL.test(e.url || "")));
+function lineStarted(){
+  const out = {};
+  for (const e of library) {
+    if (!ofLine(e) || e.done || !(e.pos > 5) || !e.dur) continue; let tv = e.tv; const m = LINE_URL.exec(e.url || "");
+    if (!tv && m && m[1] === "movie") tv = { key: "m" + m[2], item: { type: "movie", id: m[2], t: showName(e.name), p: "", r: 0, x: m[3] } };
+    if (tv) out[tv.key] = { t: e.pos * 1000, d: e.dur * 1000, at: e.updated || 0, item: tv.item };
+  }
+  return out;
+}
 function teardown(){
   job.dead = true; clearTimeout(audioCheckT);
   if (convJob) cancelConvert(true);
@@ -1671,7 +1683,7 @@ async function play(src, opts = {}){
   let entry = lib(id);
   if (!entry) { entry = { id, url: cur.url, name: cur.name, kind: cur.kind, pos: 0, dur: 0, marks: [] }; library.unshift(entry); }
   else { library = [entry, ...library.filter(x => x !== entry)]; if (!src.nameFromUser && entry.name) cur.name = entry.name; }
-  entry.updated = Date.now();
+  entry.updated = Date.now(); if (src.tv) entry.tv = src.tv;
   { const fp = pathOf(src.file); if (fp) entry.path = fp; }
   // films and episodes: the link runs out and holds a login, so the library remembers the title and finds a link again
   const again = !!entry.done; if (src.title) Object.assign(entry, { title: src.title, kind: "title", url: null, name: cur.name, done: false, hide: false });
@@ -2608,6 +2620,7 @@ function switchView(name){
   document.documentElement.style.removeProperty("--c1"); document.documentElement.style.removeProperty("--c2");
   $$(".view").forEach(s => s.hidden = s.id !== "view-" + name);
   if (N && N.live) showLive(name === "live");
+  searchWords();
   if (name === "discover" && titleHooks) { if (cur && !v.paused) v.pause(); titleHooks.shown(); }
   if (name === "library") renderLibrary();
   if (name === "shots") { renderShots(); renderClips(); }
@@ -2626,7 +2639,7 @@ var liveHooks = null, liveShown = false;   // var: switchView can run before thi
 function showLive(on){
   document.body.classList.toggle("live-on", on);
   if (on === !!liveShown) return;
-  liveShown = on;
+  liveShown = on; if (!on) { clearTimeout(searchT); if (urlInput.value) { urlInput.value = ""; $("#kindChip").hidden = true; } }
   const box = $("#view-live"); let f = box.querySelector("iframe");
   if (!on) { if (liveHooks) liveHooks.hide(); liveFull(false); return; }
   if (cur && !v.paused) v.pause();
@@ -2649,9 +2662,9 @@ async function liveShot(c, name){
 }
 if (N && N.live) {
   window.CraveHost = {
-    attach: h => { liveHooks = h; }, yours: () => (titleHooks ? titleHooks.yours() : []), open: key => titleHooks.openYours(key), awake: on => N.keepAwake(on), full: liveFull, shot: liveShot,
+    attach: h => { liveHooks = h; }, started: lineStarted, awake: on => N.keepAwake(on), full: liveFull, shot: liveShot,
     // films and episodes play in Crave's own player, with the following episodes in Up next
-    film: items => { const l = items.map(x => ({ ...detect(x.url), name: x.name, nameFromUser: true, oneLine: true })); queue.splice(0, queue.length, ...l.slice(1)); switchView("board"); play(l[0]); renderRail(); }
+    film: (items, start) => { const l = items.map(x => ({ ...detect(x.url), name: x.name, nameFromUser: true, oneLine: true, tv: x.tv })); queue.splice(0, queue.length, ...l.slice(1)); switchView("board"); play(l[0], start != null ? { at: start / 1000 } : {}); renderRail(); }
   };
   N.onLiveRecorded(r => {
     if (liveHooks) liveHooks.recorded(r);
@@ -2675,9 +2688,9 @@ if (N && N.live) {
 var titleHooks = null;   // var: the player can start before this line
 if (N && N.discover) {
   window.CraveTitles = { closeSearch: () => closeSearch(),
-    attach: h => { titleHooks = h; renderHome(true); }, toast, store, esc, fmt, ask: N.discover, onPart: N.onDiscoverPart, openLink: N.openExternal,
+    attach: h => { titleHooks = h; searchWords(); renderHome(true); }, toast, store, esc, fmt, ask: N.discover, onPart: N.onDiscoverPart, openLink: N.openExternal,
     entries: () => library.filter(e => e.title), changed: saveLib, show: () => switchView("discover"), clearSearch: () => { urlInput.value = ""; },
-    mark: kind => markTab(kind === "mine" || kind === "files" ? "library" : "discover", kind), library: () => library, thumb: e => { const u = thumbOf(e.id); if (!u) fillThumb(e); return u; }, playEntry, label: e => showName(e.name),
+    mark: kind => markTab(kind === "mine" || kind === "files" ? "library" : "discover", kind), library: () => library.filter(e => !ofLine(e)), thumb: e => { const u = thumbOf(e.id); if (!u) fillThumb(e); return u; }, playEntry, label: e => showName(e.name),
     showLibrary: () => switchView("library"), goHome, libSeg: $("#libSeg"),
     // src as for play(), with title; next: { name, open, warm } puts the following episode first in Up next
     play: (src, at, next) => {
@@ -2724,13 +2737,15 @@ urlInput.addEventListener("input", () => {
   const link = isLink(urlInput.value); chip.hidden = !link; chip.textContent = KIND_LABEL[d.kind]; $("#linkForm").classList.toggle("is-link", link);
   chip.style.color = d.kind === "page" || d.kind === "bad" ? "var(--bad)" : "";
 });
-// One bar for everything: a link plays, words search your videos on Home and movies and shows everywhere else.
+// One bar for everything: a link plays; words search the IPTV line while Live TV is open, and movies and shows everywhere else. The two never mix.
 const isLink = q => looksLikeLink(q.trim()) || /^([a-f0-9]{40}|[a-z2-7]{32})$/i.test(q.trim()) || /^[\w-]+(\.[\w-]+)+(:\d+)?(\/|$)/.test(q.trim());
 const homeOpen = () => document.body.classList.contains("po") && stage.classList.contains("is-empty");
-let searchT = 0, searchFrom = "";
+var searchT = 0; let searchFrom = "";   // var: switchView can run before this line
+function searchWords(){ const i = $("#urlInput"), t = liveShown ? "Search Live TV, or paste a link" : titleHooks ? "Search movies and shows, or paste a link" : "Search, or paste a link"; i.placeholder = t; i.setAttribute("aria-label", t); }
 const closeSearch = () => { clearTimeout(searchT); searchFrom = ""; urlInput.value = ""; urlInput.blur(); };
 function searchHere(){
   clearTimeout(searchT); const q = urlInput.value.trim();
+  if (liveShown) { if (!isLink(q) && liveHooks && liveHooks.search) searchT = setTimeout(() => liveHooks.search(q.length > 1 ? q : ""), q ? 350 : 0); return; }
   if (!titleHooks) { if (homeOpen()) renderHome(true); return; }
   if (isLink(q)) return;
   if (q.length > 1) { if ($("#view-discover").hidden) searchFrom = homeOpen() ? "home" : (($$(".view").find(x => !x.hidden) || {}).id || "").slice(5); searchT = setTimeout(() => { switchView("discover"); titleHooks.search(q); }, 350); }
@@ -2740,6 +2755,7 @@ function searchHere(){
 $("#linkForm").onsubmit = e => {
   e.preventDefault(); const q = urlInput.value.trim(), d = detect(q); if (!d) { urlInput.focus(); return; }
   if (isLink(q)) { if ($("#view-board").hidden) switchView("board"); play(d); urlInput.value = ""; urlInput.dispatchEvent(new Event("input")); urlInput.blur(); return; }
+  if (liveShown) { clearTimeout(searchT); if (liveHooks && liveHooks.search) liveHooks.search(q); return; }
   const first = !titleHooks && homeOpen() && $("#homeRecentRow .hcard");
   if (first) first.click(); else if (titleHooks) { clearTimeout(searchT); switchView("discover"); titleHooks.search(q); } else { $("#libSearch").value = q; switchView("library"); }
 };
