@@ -70,6 +70,18 @@ function sheet(M, v, many, label, cloud){
   list.append(loading("Asking your add-ons…"));
   ask("streams", M.type, t.video).then(x => { if (gone) return; rows = x.rows.filter(r => r.cached !== false && !/\.(m3u8|mpd)(\?|$)/i.test(r.url)); pickd = rows[0] || null; if (rows.length) paint(); else list.replaceChildren(h("p", { class: "dv-note" }, x.rows.length ? "Your debrid service still has to fetch every version of this one. Try again later." : "Your add-ons have nothing for this one yet.")); }, e => { if (!gone) list.replaceChildren(h("p", { class: "dv-note bad" }, e.message)); });
 }
+// The button in the player: the very version that is playing, without asking anything. It asks only when there is no room for it.
+async function current(t, s){
+  const d = of(t.video); if (d && d.state !== "missing") { if (document.fullscreenElement) await document.exitFullscreen().catch(() => {}); showPage(); return; }
+  const file = t.type === "file", { was, ...title } = t, bytes = (!file && s.size) || 0, words = file ? "" : [...(s.hdr || []), ...(s.audio || []).slice(0, 2), s.source].filter(Boolean).join(", ");
+  const item = file ? { title, want: { file: t.name, size: 0 }, exact: true, cloud: { item: t.item, ref: t.ref }, row: { url: s.url } } : { title, want: { res: s.res, size: s.size, file: s.file, binge: s.binge, group: s.group, source: s.source }, words, exact: true, row: { url: s.url, headers: s.headers } };
+  try {
+    const room = await call("room"); if (bytes && room.free != null && room.free < bytes) { if (document.fullscreenElement) await document.exitFullscreen().catch(() => {}); sheet(null, null, null, "", { title, size: bytes, item }); return; }
+    await call("add", [item], room.folder); C.toast(`Downloading ${nameOf(title)}${bytes ? `, ${size(bytes)}` : ""}. It goes slower while you watch.`);
+  } catch (e) { C.toast(e.message, true); }
+}
+// What that button says
+function wordsFor(video){ const d = of(video); return !d || d.state === "missing" ? "Download" : d.state === "done" ? "Downloaded" : d.state === "failed" ? "Download stopped" : d.state === "paused" ? "Download paused" : `Downloading ${pct(d)}`; }
 function sure(d, then){
   const dlg = h("dialog", { class: "dls small" }), name = nameOf(d.title), close = () => { dlg.close(); dlg.remove(); };
   dlg.addEventListener("cancel", close); dlg.addEventListener("keydown", e => e.stopPropagation());
@@ -136,7 +148,7 @@ function top(){
 
 function got(l){ all = l || []; top(); paint(); watchers.forEach(f => f(all)); }
 N.onDownloads(got); call("list").then(got, () => {});
-return { action, episode, season, cloudFile, marks, page, saved, byId: id => all.find(d => d.id === id && d.state === "done"), watch: f => watchers.add(f),
+return { current, wordsFor, action, episode, season, cloudFile, marks, page, saved, byId: id => all.find(d => d.id === id && d.state === "done"), watch: f => watchers.add(f),
   // for the row on Home: one card for each title that is ready
   titles: type => titlesOf(all.filter(d => d.state === "done" && d.title.id && (!type || (type === "movie") === (d.title.type === "movie")))).map(l => { const d = l.sort(byEpisode)[0], t = d.title, n = l.length; return { key: d.id + n, name: t.name, poster: d.poster, art: d.art, sub: t.season != null ? `${n} episode${n > 1 ? "s" : ""}` : size(d.size), line: t.name, go: () => (t.season != null ? showPage() : playSaved(d)) }; }) };
 };

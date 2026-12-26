@@ -368,7 +368,7 @@ function titleOf(M, v){ return { type: M.type, id: M.id, name: M.name, poster: M
 const nameOf = t => (t.season != null ? `${t.name} ${tag(t)}${t.label ? " " + t.label : ""}` : [t.name, /^\d{4}/.test(t.year || "") && `(${t.year.slice(0, 4)})`].filter(Boolean).join(" "));
 let playing = null; // { video, others(): every other source in the order to try them, tried: links already used }
 function start(t, s, others, at, tried = new Set()){
-  if (front) front.sent = true; playing = { video: t.video, others, tried: tried.add(s.url) }; const title = { ...t, was: { binge: s.binge, group: s.group, res: s.res, source: s.source } }, n = t.next && !(t.next.at > Date.now()) ? t.next : null;
+  if (front) front.sent = true; playing = { video: t.video, s, others, tried: tried.add(s.url) }; const title = { ...t, was: { binge: s.binge, group: s.group, res: s.res, source: s.source } }, n = t.next && !(t.next.at > Date.now()) ? t.next : null;
   C.play({ id: "title:" + t.video, url: s.url, headers: s.headers, name: nameOf(t), release: s.file, title }, at, n && { name: nameOf({ ...t, season: n.season, episode: n.episode, label: n.name }), open: () => playNext(title), warm: () => ask("best", t.type, n.id, title.was).catch(() => {}) });
 }
 // a row's own spare copies first, then the rows below it, then the ones above
@@ -511,7 +511,15 @@ async function drawHome(box){
   if (!homeRows) homeRows = rows(box, ""); homeRows.draw(); if (state && !state.stale || homeBusy) return;
   homeBusy = (async () => { try { if (!state) await refreshState(ask("state")); homeRows.draw(); if (state.stale) await refreshState(ask("refresh")); } catch {} homeRows.draw(); })(); await homeBusy; homeBusy = null; libTabs(C.libSeg, "library");
 }
+// The player's Download button, for what is playing: what it says and what it does, or null when this can't be saved.
+function saving(t, url){
+  if (!DL || !t || !t.video) return null; const file = t.type === "file", s = file ? { url } : playing && playing.video === t.video ? playing.s : null, there = !!saved(t.video);
+  if (!there && (!s || !/^https?:/i.test(s.url || "") || /\.(m3u8|mpd)(\?|$)/i.test(s.url))) return null;
+  return { label: DL.wordsFor(t.video), done: there, go: () => DL.current(t, s) };
+}
+if (DL && C.saved) DL.watch(C.saved);
 C.attach({
+  saving,
   home: drawHome, browse,
   shown, resume, another, lighter, saved: now => share(now ? 0 : 30000), playSaved: id => { const d = DL && DL.byId(id); if (d) playSaved(d); }, finished: e => { if (e.title.id) setWatched(e.title.video, true); },
   search: async t => { while (stack.length > 1) { const p = stack.pop(); if (p.leave) p.leave(); } if (first) draw(); if (!state) await refreshState(ask("state")); if (first) first.find(t); },

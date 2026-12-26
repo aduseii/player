@@ -1239,6 +1239,7 @@ html[data-look="tv"] .tab[aria-selected="true"] .count{color:color-mix(in srgb,v
                 </select></label>
               <button class="cb hide-sm" id="clipBtn" title="Clip and crop (X)"><svg class="i"><use href="#i-cut"/></svg></button>
               <button class="cb" id="shotBtn" title="Screenshot (S)"><svg class="i"><use href="#i-cam"/></svg></button>
+              <button class="cb hide-sm" id="saveBtn" hidden><svg class="i"><use href="#i-dl"/></svg></button>
               <button class="cb" id="boardBtn" title="Shot board (D)" aria-label="Shot board" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14 4v16"/><path d="M16.5 8h2M16.5 11.5h2"/></svg></button>
               <button class="cb" id="hdrBtn" title="HDR mode (E)"><svg class="i"><use href="#i-hdr"/></svg><span class="lbl" id="hdrLbl" hidden>HDR</span></button>
               <button class="cb" id="audioBtn" title="Audio and sound" hidden><svg class="i"><use href="#i-audio"/></svg></button>
@@ -1282,6 +1283,7 @@ html[data-look="tv"] .tab[aria-selected="true"] .count{color:color-mix(in srgb,v
               <button class="pill" id="nowFind" hidden><svg class="i"><use href="#i-cc"/></svg>Find subtitles</button>
               <button class="pill" id="subBtn"><svg class="i"><use href="#i-plus"/></svg>Add subtitles</button>
               <button class="pill" id="sourcesBtn" hidden><svg class="i"><use href="#i-panel"/></svg>Change source</button>
+              <button class="pill" id="nowSave" hidden><svg class="i"><use href="#i-dl"/></svg><span></span></button>
               <button class="pill" id="copyLinkBtn"><svg class="i"><use href="#i-copy"/></svg>Copy link</button>
               <button class="pill icon" id="stopBtn" title="Close video" aria-label="Close video"><svg class="i"><use href="#i-x"/></svg></button>
             </div>
@@ -2569,6 +2571,13 @@ function renderRail(){
   }
 }
 
+// The Download button for what is playing, under the picture, in the bar and in More
+const savingNow = () => cur && cur.title && titleHooks && titleHooks.saving ? titleHooks.saving(cur.title, cur.url) : null;
+function renderSaving(){
+  const s = savingNow(), p = $("#nowSave"), b = $("#saveBtn"); p.hidden = b.hidden = !s; if (!s) return;
+  if (p.lastChild.textContent !== s.label) p.lastChild.textContent = s.label; const w = s.label === "Download" ? "Download this version" : s.label; if (b.title !== w) { b.title = w; b.setAttribute("aria-label", w); } b.setAttribute("aria-pressed", String(s.label !== "Download"));
+}
+$("#nowSave").onclick = $("#saveBtn").onclick = () => { const s = savingNow(); if (s) s.go(); };
 function renderNow(){
   if (!cur) return;
   $("#nowName").textContent = cur.name;
@@ -2580,7 +2589,7 @@ function renderNow(){
   $("#nowHdr").hidden = !srcHDR(); $("#nowHdr").textContent = srcHDR();
   $("#nowFind").hidden = !(N && N.subsSearch);
   $("#stageTitle").textContent = cur.name; $("#stageKind").textContent = KIND_LABEL[cur.kind]; $("#stageKind").hidden = false;
-  $("#copyLinkBtn").hidden = !cur.url; $("#sourcesBtn").hidden = !(cur.title && cur.title.id && titleHooks);
+  renderSaving(); $("#copyLinkBtn").hidden = !cur.url; $("#sourcesBtn").hidden = !(cur.title && cur.title.id && titleHooks);
   fitStage();
   document.title = String(cur.name || "").replace(/\.(mp4|m4v|mkv|webm|mov|avi|wmv|flv|ts|m2ts|mpg|mpeg|torrent)$/i, "");
 }
@@ -2698,6 +2707,7 @@ if (N && N.live) {
 var titleHooks = null;   // var: the player can start before this line
 if (N && N.discover) {
   window.CraveTitles = { closeSearch: () => closeSearch(),
+    saved: () => { if (cur) renderSaving(); },
     attach: h => { titleHooks = h; searchWords(); renderHome(true); }, toast, store, esc, fmt, ask: N.discover, onPart: N.onDiscoverPart, openLink: N.openExternal,
     entries: () => library.filter(e => e.title), changed: saveLib, // one left off on another device
     keep: e => { library.push(e); }, sorted: () => { library.sort((a, b) => (b.updated || 0) - (a.updated || 0)); saveLib(); }, show: () => switchView("discover"), clearSearch: () => { urlInput.value = ""; },
@@ -5150,12 +5160,13 @@ function renderMenu(){
       <button class="mi" data-more="loop">${ck(ab.a != null)}<span><span class="a">${ab.a == null ? "Loop a part" : ab.b == null ? "Set loop end" : "Stop looping"}</span><span class="b">${abTxt} (A)</span></span></button>
       ${N && N.logosList ? `<button class="mi" data-more="logo">${ck(!!curLogo())}<span><span class="a">Network logo</span><span class="b">${curLogo() ? esc(curLogo().name) : "None for this video"}</span></span></button>` : ""}
       <button class="mi" data-more="subs">${ck(false)}<span><span class="a">Add subtitle file…</span><span class="b">.srt, .vtt, .ass or .ssa</span></span></button>
+      ${savingNow() ? `<button class="mi" data-more="save">${ck(savingNow().done)}<span><span class="a">${savingNow().label}</span><span class="b">${savingNow().label === "Download" ? "The version that is playing" : "Show it in Downloads"}</span></span></button>` : ""}
       ${cur && cur.url ? `<button class="mi" data-more="copy">${ck(false)}<span><span class="a">Copy link</span></span></button>` : ""}
       <button class="mi" data-more="panel">${ck(drawerOpen())}<span><span class="a">Up next, marks and source</span><span class="b">Side panel (Q)</span></span></button>
       <button class="mi" data-more="keys">${ck(false)}<span><span class="a">Keyboard shortcuts</span><span class="b">?</span></span></button>
       <div class="sep"></div>
       <button class="mi" data-more="close">${ck(false)}<span><span class="a">Close video</span></span></button>`;
-    const act = { logo: () => setTimeout(() => openMenu("logo"), 0), mark: () => addMark(), loop: () => cycleAB(), subs: () => $("#subInput").click(), copy: () => $("#copyLinkBtn").click(), panel: () => toggleDrawer(), keys: () => $("#helpDlg").showModal(), close: () => stop() };
+    const act = { logo: () => setTimeout(() => openMenu("logo"), 0), mark: () => addMark(), loop: () => cycleAB(), subs: () => $("#subInput").click(), save: () => $("#nowSave").click(), copy: () => $("#copyLinkBtn").click(), panel: () => toggleDrawer(), keys: () => $("#helpDlg").showModal(), close: () => stop() };
     m.querySelectorAll("[data-more]").forEach(b => b.onclick = () => { const k = b.dataset.more; closeMenu(); act[k](); });
   } else if (menuKind === "logo") {
     renderLogoMenu(m);
