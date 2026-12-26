@@ -480,10 +480,10 @@ ipcMain.handle("thumb-get", async (_e, id, src, at) => {
   if (!src || /^(magnet:|blob:|data:)/i.test(src)) return null;
   if (!/^https?:/i.test(src) && !fs.existsSync(src)) return null;
   if (thumbJobs.has(id)) return thumbJobs.get(id);
-  const job = new Promise(resolve => {
+  const still = at => new Promise(resolve => {
     try { fs.mkdirSync(thumbDir(), { recursive: true }); } catch {}
     const tmp = f + ".part.jpg";
-    const p = spawn(ffmpegPath(), ["-hide_banner", "-nostdin", "-loglevel", "error", "-ss", String(Math.max(0, +at || 0)), ...netIn(src), "-i", src,
+    const p = spawn(ffmpegPath(), ["-hide_banner", "-nostdin", "-loglevel", "error", "-ss", String(at), ...netIn(src), "-i", src,
       "-frames:v", "1", "-q:v", "2", "-y", tmp], { windowsHide: true });
     const kill = setTimeout(() => { try { p.kill(); } catch {} }, 25000);
     p.on("error", () => { clearTimeout(kill); resolve(null); });
@@ -492,7 +492,9 @@ ipcMain.handle("thumb-get", async (_e, id, src, at) => {
       try { if (code === 0 && fs.statSync(tmp).size > 0) { fs.renameSync(tmp, f); pruneThumbs(); resolve(await thumbData(f)); return; } } catch {}
       fs.rm(tmp, { force: true }, () => {}); resolve(null);
     });
-  }).finally(() => thumbJobs.delete(id));
+  });
+  // a clip shorter than the asked place has no picture there, so take its first one
+  const t = Math.max(0, +at || 0), job = still(t).then(u => u || (t ? still(0) : null)).finally(() => thumbJobs.delete(id));
   thumbJobs.set(id, job); return job;
 });
 /* ---------- appearance: Windows title bar and window colour follow the app's light/dark choice ---------- */

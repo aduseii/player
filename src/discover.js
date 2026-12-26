@@ -146,14 +146,14 @@ const card = (m, onclick, sub, part, drop) => h("div", { class: "dv-card" }, h("
 const titleCard = m => card(m, () => goTitle(m));
 // Posters side by side; the one pointed at opens into its wide picture. Nothing is ever cropped: posters stay 2:3, pictures 16:9.
 // items: { m, name, poster, art, line, sub, part, go, acts }. big: one is always open, its words are below it and it colours the page.
-function openRow(name, items, { big, more } = {}){
+function openRow(name, items, { big, more, hide } = {}){
   let on = -1, t = 0, cells = []; const track = h("div", { class: "or-track" }), cap = big ? h("div", { class: "or-cap" }) : null;
   // rows stop with a whole poster at the left edge, never a cut one
   const H = () => track.clientHeight - 8, step = () => H() * 2 / 3 + 14, at = i => i * step() + (on >= 0 && i > on ? H() * 10 / 9 : 0);
   const slide = x => { let i = 0; while (i < cells.length - 1 && at(i) < x - 1) i++; track.scrollTo({ left: at(i), behavior: "smooth" }); };
   const go = d => () => slide(track.scrollLeft + d * step() * Math.max(1, Math.floor(track.clientWidth * .8 / step()))), prev = iconBtn(I.left, "Back", go(-1), { class: "dv-arrow prev" }), next = iconBtn(I.right, "More", go(1), { class: "dv-arrow next" });
   const ends = () => { prev.hidden = track.scrollLeft < 8; next.hidden = track.scrollLeft + track.clientWidth > track.scrollWidth - 8; }; track.addEventListener("scroll", ends, { passive: true }); new ResizeObserver(ends).observe(track);
-  const el = h("section", { class: `or${big ? " big" : ""}` }, h("div", { class: "hs-head" }, h("h2", {}, name), more ? h("button", { type: "button", class: "linkbtn", onclick: more, "aria-label": `See all: ${name}` }, "See all") : null), h("div", { class: "dv-rail" }, track, prev, next), cap);
+  const el = h("section", { class: `or${big ? " big" : ""}` }, h("div", { class: "hs-head" }, h("h2", {}, name), more ? h("button", { type: "button", class: "linkbtn", onclick: more, "aria-label": `See all: ${name}` }, "See all") : null, hide ? h("button", { type: "button", class: "linkbtn", onclick: hide, "aria-label": `Hide: ${name}` }, "Hide") : null), h("div", { class: "dv-rail" }, track, prev, next), cap);
   function fill(list){ items = list; on = -1; cells = items.map(cell); track.replaceChildren(...cells); requestAnimationFrame(ends); if (big && items.length) show(0, true); }
   function cell(x, i){
     const wide = h("span", { class: "oc-w" });
@@ -179,7 +179,17 @@ function openRow(name, items, { big, more } = {}){
     const v = M && x.video ? M.videos.find(y => y.id === x.video) : null, about = (v && v.about) || (M && M.about) || "";
     cap.replaceChildren(h("div", {}, h("strong", {}, x.line || x.name), h("p", {}, [x.sub && x.sub + ".", about].filter(Boolean).join(" ") || " ")), x.acts ? h("div", { class: "or-acts" }, x.main ? act("play", x.main, "", x.go, { class: "ta main" }) : null, x.over ? act(I.again, "Start again", "", x.over) : null, x.acts.map(([n, f]) => h("button", { type: "button", class: "linkbtn", onclick: f }, n))) : "");
   }
-  fill(items || []); return { el, fill, recolour: () => { if (big && el.art) tint(el.art); } };
+  // a picture that arrives after the row was drawn
+  function art(i, src){
+    const x = items[i], b = cells[i]; if (!x || !b) return; x.art = src; const old = b.querySelector(".oc-p > .dv-pic"); if (old && !x.poster) old.replaceWith(pic(src, "", "wide"));
+    if (b.wide.firstChild) { b.wide.replaceChildren(); b.classList.remove("ready", "bare"); if (on === i) show(i, true); }
+  }
+  fill(items || []); return { el, fill, art, recolour: () => { if (big && el.art) tint(el.art); } };
+}
+// Videos from this PC. Their pictures are read from the disk or made with ffmpeg, so most arrive a moment later.
+function ownRow(name, files, opts){
+  const r = openRow(name, files.map((e, i) => ({ name: C.label(e), poster: "", art: C.thumb(e, u => r.art(i, u)), sub: e.done ? "Watched" : "", go: () => C.playEntry(e) })), opts);
+  return r;
 }
 const ghostRow = (name, big, more) => { const r = openRow(name, [], { big, more }); r.el.querySelector(".or-track").append(...Array.from({ length: 9 }, () => h("span", { class: "oc ghost" }, h("span", { class: "oc-p" }, h("span", { class: "dv-pic" }))))); return r; };
 const asItem = (m, go) => ({ m, name: m.name, poster: m.wide ? "" : m.poster, art: m.wide ? m.poster : "", line: [m.name, m.year && m.year.replace(/[-–]$/, " to now")].filter(Boolean).join("  "), go: () => go(m) });
@@ -210,12 +220,19 @@ function rows(box, type){
     const out = l.map((c, i) => { const name = same(c) ? `${c.name} ${kind(c)}` : c.name, big = !contRow && !i, r = ghostRow(name, big, () => { if (!type) { C.show(); while (stack.length > 1) stack.pop(); } const p = listPage(c, name); p.home = !type; open(p); }); if (big) firstBig = r;
       r.el.load = () => ask("catalog", c.key, {}).then(x => { if (x.length) r.fill(x.slice(0, 30).map(m => asItem(m, goTitle))); else r.el.remove(); }, () => { r.el.remove(); built = ""; if (!rest.querySelector(".or")) rest.append(nothing()); }); see.observe(r.el); return r.el; });
     rest.replaceChildren(...out); if (!l.length) rest.append(nothing());
-    const files = type ? [] : C.library().filter(e => !e.title && !e.hide && (e.done || !(e.pos > 5))).slice(0, 12); if (files.length) { const r = openRow("Opened on this PC", files.map(e => ({ name: C.label(e), poster: "", art: C.thumb(e), sub: e.done ? "Watched" : "", go: () => C.playEntry(e) }))); rest.children[1] ? rest.children[1].before(r.el) : rest.append(r.el); }
+    filesSig = ""; files();
+  }
+  // the videos opened from this PC, under the first list; off unless asked for in Settings
+  let filesRow = null, filesSig = "";
+  function files(){
+    const l = type || !C.filesOnHome() ? [] : C.library().filter(e => !e.title && !e.hide && (e.done || !(e.pos > 5))).slice(0, 12), s = l.map(e => e.id + !!e.done).join(); if (s === filesSig) return; filesSig = s;
+    if (filesRow) filesRow.remove(); filesRow = l.length ? ownRow("Opened on this PC", l, { hide: C.hideFiles }).el : null; if (!filesRow) return;
+    if (rest.children[1]) rest.children[1].before(filesRow); else rest.append(filesRow);
   }
   const nothing = () => h("div", { class: "blank" }, h("strong", {}, "The catalogue didn't load"), "Check your connection. You can still open files from this PC. ", h("p", {}, btn("Try again", () => { built = ""; reload(true).then(lists); })));
   // what is saved on this PC, which is all there is without a connection
   function keep(){ const l = DL ? DL.titles(type) : [], s = l.map(d => d.key + d.sub).join(); if (s === keptSig) return; keptSig = s; kept.replaceChildren(...(l.length ? [openRow("Downloaded", l, { more: () => browse("downloads") }).el] : [])); }
-  function draw1(){ top1(); keep(); lists(); }
+  function draw1(){ top1(); keep(); lists(); files(); }
   return { draw: draw1 };
 }
 function libTabs(el, now){
@@ -236,7 +253,7 @@ function home(){
   }
   function search(text, me){
     const lists = state.catalogs.filter(c => c.search), wait = loading("Searching…"), seen = new Set(), sec = {}; let open1 = lists.length; body.replaceChildren(wait);
-    const own = C.library().filter(e => !e.title && C.label(e).toLowerCase().includes(text.toLowerCase())).slice(0, 12); if (own.length) body.prepend(openRow("On this PC", own.map(e => ({ name: C.label(e), poster: "", art: C.thumb(e), sub: e.done ? "Watched" : "", go: () => C.playEntry(e) }))).el);
+    const own = C.library().filter(e => !e.title && C.label(e).toLowerCase().includes(text.toLowerCase())).slice(0, 12); if (own.length) body.prepend(ownRow("On this PC", own).el);
     if (!open1) wait.replaceWith(h("div", { class: "blank" }, h("strong", {}, "Nothing to search in"), "None of your add-ons can search."));
     lists.forEach(c => ask("catalog", c.key, { search: text }).catch(() => []).then(l => {
       if (me !== turn) return; const k = c.type === "movie" ? "Movies" : c.type === "series" ? "Shows" : c.type[0].toUpperCase() + c.type.slice(1), fresh = l.filter(m => !seen.has(m.type + m.id) && seen.add(m.type + m.id));

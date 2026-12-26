@@ -1339,6 +1339,8 @@ html[data-look="tv"] .tab[aria-selected="true"] .count{color:color-mix(in srgb,v
         <div class="seg" role="radiogroup" aria-label="Controls"><button role="radio" data-ctrl-opt="below">Below the picture</button><button role="radio" data-ctrl-opt="over">Over the picture</button></div></div>
       <div class="set" id="menuSoundsRow" hidden><div class="d"><strong>Menu sounds</strong><span>A short sound when you choose something or move with the keyboard. Moving the mouse is silent. Never while a video plays.</span></div>
         <label class="switch"><input type="checkbox" id="setMenuSounds"><i></i></label></div>
+      <div class="set" id="homeFilesRow" hidden><div class="d"><strong>Show opened videos on Home</strong><span>A row of the videos you opened from this PC. When it's off, they are still under Library.</span></div>
+        <label class="switch"><input type="checkbox" id="setHomeFiles"><i></i></label></div>
       <div class="set"><div class="d"><strong>Skip interval</strong><span>How far the back and forward buttons jump.</span></div>
         <select id="setSkip"><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">60 seconds</option></select></div>
       <div class="set"><div class="d"><strong>Default speed</strong><span>Speed every new video starts at.</span></div>
@@ -1518,7 +1520,7 @@ const store = {
   get(k, d){ try { const x = localStorage.getItem("crave:" + k); return x == null ? d : JSON.parse(x); } catch { return d; } },
   set(k, val){ try { localStorage.setItem("crave:" + k, JSON.stringify(val)); } catch {} }
 };
-const DEF = { wm:{ pos:"tl", size:12, opacity:100, margin:3, preview:true, last:null }, audio:{ decoder:"auto", surround:false, night:false, dialogue:false }, theme:"dark", ctrlLayout:"below", streamCache:true, skipThumbs:true, skipIntro:true, menuSounds:true, autoLighter:true, ambient:true, subPos:7, oneLiner:false, shotsMode:false, sidecarSubs:true, saveSubs:true, subLang:"en", shotSubs:true, subStyle:{ color:"#ffffff", edge:"shadow", bg:"none", bgColor:"#000000", bgOpacity:60 }, hdr:"off", subSize:"medium", autoSubs:true, skip:10, speed:1, fmt:"image/png", autoDl:false, resume:true, autoNext:true, stats:true, volume:1, muted:false };
+const DEF = { wm:{ pos:"tl", size:12, opacity:100, margin:3, preview:true, last:null }, audio:{ decoder:"auto", surround:false, night:false, dialogue:false }, theme:"dark", ctrlLayout:"below", streamCache:true, skipThumbs:true, skipIntro:true, menuSounds:true, homeFiles:false, autoLighter:true, ambient:true, subPos:7, oneLiner:false, shotsMode:false, sidecarSubs:true, saveSubs:true, subLang:"en", shotSubs:true, subStyle:{ color:"#ffffff", edge:"shadow", bg:"none", bgColor:"#000000", bgOpacity:60 }, hdr:"off", subSize:"medium", autoSubs:true, skip:10, speed:1, fmt:"image/png", autoDl:false, resume:true, autoNext:true, stats:true, volume:1, muted:false };
 const S = Object.assign({}, DEF, store.get("settings", {}));
 const saveSettings = () => store.set("settings", S);
 // Appearance: light, dark, or follow Windows. Set before anything draws so there is no flash.
@@ -2021,7 +2023,7 @@ function saveProgress(ended){
   if (e.title) e.queued = false;
   e.pos = ended ? 0 : v.currentTime; e.dur = v.duration; e.updated = Date.now();
   if (e.title && (ended || v.currentTime > v.duration * 0.92) && !e.done) { e.done = true; if (titleHooks) titleHooks.finished(e); }
-  saveThumb(e.id); saveLib(); if (e.title && titleHooks) titleHooks.saved(ended || v.paused);
+  if (!ended) saveThumb(e.id); saveLib(); if (e.title && titleHooks) titleHooks.saved(ended || v.paused);
 }
 // a full-size still of where you are, for Home (the desktop app keeps them as files; separate from your shots)
 let thumbs = store.get("thumbs", {}), thumbAt = {}, thumbCache = {};
@@ -2699,7 +2701,8 @@ if (N && N.discover) {
     attach: h => { titleHooks = h; searchWords(); renderHome(true); }, toast, store, esc, fmt, ask: N.discover, onPart: N.onDiscoverPart, openLink: N.openExternal,
     entries: () => library.filter(e => e.title), changed: saveLib, // one left off on another device
     keep: e => { library.push(e); }, sorted: () => { library.sort((a, b) => (b.updated || 0) - (a.updated || 0)); saveLib(); }, show: () => switchView("discover"), clearSearch: () => { urlInput.value = ""; },
-    mark: kind => markTab(["mine", "files", "downloads"].includes(kind) ? "library" : "discover", kind), library: () => library.filter(e => !ofLine(e)), thumb: e => { const u = thumbOf(e.id); if (!u) fillThumb(e); return u; }, playEntry, label: e => showName(e.name),
+    mark: kind => markTab(["mine", "files", "downloads"].includes(kind) ? "library" : "discover", kind), library: () => library.filter(e => !ofLine(e)), thumb: (e, got) => { const u = thumbOf(e.id); if (!u) fillThumb(e, got); return u; },
+    filesOnHome: () => S.homeFiles, hideFiles: () => { S.homeFiles = false; $("#setHomeFiles").checked = false; saveSettings(); renderHome(true); toast("Hidden. You can turn it back on in Settings, under General."); }, playEntry, label: e => showName(e.name),
     showLibrary: () => switchView("library"), goHome, libSeg: $("#libSeg"),
     // src as for play(), with title; next: { name, open, warm } puts the following episode first in Up next
     play: async (src, at, next) => {
@@ -2743,7 +2746,7 @@ function bindSettings(){
   const sel = (id, key, num) => { const el = $(id); el.value = String(S[key]); el.onchange = () => { S[key] = num ? +el.value : el.value; saveSettings(); renderSkipLabels(); }; };
   const sw = (id, key, after) => { const el = $(id); el.checked = !!S[key]; el.onchange = () => { S[key] = el.checked; saveSettings(); after && after(); }; };
   sel("#setSkip", "skip", true); sel("#setSpeed", "speed", true); sel("#setFmt", "fmt");
-  sw("#setAutoDl", "autoDl"); sw("#setShotSubs", "shotSubs"); sw("#setOneLiner", "oneLiner", () => { renderCues(); renderMenuIfOpen(); }); sw("#setShotsMode", "shotsMode", () => { renderShotsMode(); renderMenuIfOpen(); }); sw("#setAmbient", "ambient", () => ambient()); sw("#setStreamCache", "streamCache"); sw("#setAutoLighter", "autoLighter"); sw("#setSkipThumbs", "skipThumbs"); sw("#setSkipIntro", "skipIntro"); sw("#setMenuSounds", "menuSounds"); $("#menuSoundsRow").hidden = !window.CraveSounds; $("#skipIntroRow").hidden = !(N && N.discover); $("#skipThumbsRow").hidden = !(N && N.previewWant); $("#autoLighterRow").hidden = !(N && N.discover); $("#streamCacheRow").hidden = !(N && N.streamOpen); sw("#setSidecar", "sidecarSubs"); sw("#setSaveSubs", "saveSubs"); sw("#setResume", "resume"); sw("#setAutoSubs", "autoSubs"); sw("#setAutoNext", "autoNext"); sw("#setStats", "stats", () => { if (cur && cur.torrent) renderStats(); });
+  sw("#setAutoDl", "autoDl"); sw("#setShotSubs", "shotSubs"); sw("#setOneLiner", "oneLiner", () => { renderCues(); renderMenuIfOpen(); }); sw("#setShotsMode", "shotsMode", () => { renderShotsMode(); renderMenuIfOpen(); }); sw("#setAmbient", "ambient", () => ambient()); sw("#setStreamCache", "streamCache"); sw("#setAutoLighter", "autoLighter"); sw("#setSkipThumbs", "skipThumbs"); sw("#setSkipIntro", "skipIntro"); sw("#setMenuSounds", "menuSounds"); $("#menuSoundsRow").hidden = !window.CraveSounds; sw("#setHomeFiles", "homeFiles", () => renderHome(true)); $("#homeFilesRow").hidden = !(N && N.discover); $("#skipIntroRow").hidden = !(N && N.discover); $("#skipThumbsRow").hidden = !(N && N.previewWant); $("#autoLighterRow").hidden = !(N && N.discover); $("#streamCacheRow").hidden = !(N && N.streamOpen); sw("#setSidecar", "sidecarSubs"); sw("#setSaveSubs", "saveSubs"); sw("#setResume", "resume"); sw("#setAutoSubs", "autoSubs"); sw("#setAutoNext", "autoNext"); sw("#setStats", "stats", () => { if (cur && cur.torrent) renderStats(); });
 }
 
 /* ---------------- input: link bar, files, drop, paste ---------------- */
@@ -5291,13 +5294,13 @@ let homeUrls = [];
 const shotUrlFor = s => { const u = URL.createObjectURL(s.blob); homeUrls.push(u); return u; };
 const thumbOf = id => thumbCache[id] || (thumbs[id] || {}).u || ((lib(id) || {}).title || {}).art || "";
 const thumbAsked = {}; let thumbQueue = Promise.resolve();
-function fillThumb(e, img){
-  // img: the element to fill in when the picture arrives
-  if (!N || !N.thumbGet || thumbAsked[e.id]) return;
-  thumbAsked[e.id] = true;
-  thumbQueue = thumbQueue.then(() => N.thumbGet(e.id, e.path || e.url || "", e.pos > 5 ? e.pos : Math.min(120, (e.dur || 600) * 0.1))).then(u => {
+function fillThumb(e, got){
+  // got: called with the picture when it arrives
+  if (!N || !N.thumbGet) return;
+  if (thumbAsked[e.id]) { if (got) thumbAsked[e.id].then(() => thumbCache[e.id] && got(thumbCache[e.id])); return; }
+  thumbAsked[e.id] = thumbQueue = thumbQueue.then(() => N.thumbGet(e.id, e.path || e.url || "", e.pos > 5 ? e.pos : Math.min(120, (e.dur || 600) * 0.1))).then(u => {
     if (!u) return; thumbCache[e.id] = u;
-    homeDirty = true; renderHome(true);
+    homeDirty = true; renderHome(true); if (got) got(u);
   }).catch(() => {});
 }
 const showName = n => String(n || "").replace(/\.(mp4|m4v|mkv|webm|mov|avi|wmv|flv|ts|m2ts|mpg|mpeg|torrent)$/i, "");
@@ -5701,7 +5704,7 @@ function pickThumbFile(){
     return i < 0 ? null : rows.splice(i, 1)[0];
   };
   const groups = [
-    ["general", "General", [[null, ["Updates", "Appearance", "Controls", "#menuSoundsRow"]], ["Colours", ["Accent colour", "Background"]], ["Performance", ["#gpuRow", "Ambient glow"]]]],
+    ["general", "General", [[null, ["Updates", "Appearance", "Controls", "#homeFilesRow", "#menuSoundsRow"]], ["Colours", ["Accent colour", "Background"]], ["Performance", ["#gpuRow", "Ambient glow"]]]],
     ["playback", "Playback", [[null, ["Skip interval", "Default speed", "Resume where", "Play next"]], ["Links and torrents", ["#streamCacheRow", "#skipThumbsRow", "#autoLighterRow", "Show torrent stats"]]]],
     ["subs", "Subtitles", [[null, ["Turn on English", "One-liner"]], ["Look", ["#subStyleCard", "Subtitle font"]], ["Subtitle files", ["#sidecarRow", "#saveSubsRow"]], ["Downloading", ["#subAcctCard"]]]],
     ["shots", "Screenshots and clips", [[null, ["Shots mode", "Screenshot format", "Subtitles in screenshots"]], ["Saving", ["Save shots to a folder", "Save locations"]], ["Logos", ["#logoCard"]]]],

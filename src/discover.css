@@ -26,6 +26,7 @@
 /* a video of your own has no poster: its frame is shown whole, with the name under it */
 .oc.file .oc-p{display:flex;flex-direction:column;gap:6px;background:var(--panel-2)}
 .oc.file .oc-p>.dv-pic{height:auto;flex:none;aspect-ratio:16/9;background:#000}
+.oc.file .oc-p>.dv-pic:not(.ok){background:rgba(255,255,255,.05)}
 .oc.file .oc-p>b{padding:6px 14px 0;font:700 17px/1.3 var(--f-ui);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .oc.file .oc-p>small{padding:0 14px;font-size:14px;color:var(--muted)}
 .oc.file .oc-p .dv-part b{padding:0}
