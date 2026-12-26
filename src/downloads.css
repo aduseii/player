@@ -43,6 +43,7 @@ html[data-theme="light"] .dl-bar{background:rgba(127,127,127,.35)}
 .dl-b{display:flex;gap:4px;flex:none}
 .dl-b .iconbtn{width:44px;height:44px;display:grid;place-items:center}
 .top-r .dl-chip{gap:8px;font-variant-numeric:tabular-nums}
+.top-r .dl-chip span{min-width:4.2ch;text-align:left}
 .dl-chip[hidden]{display:none}
 .dl-chip svg.i{width:20px;height:20px;color:var(--skim)}
 .dv-filex{display:flex;align-items:center;gap:8px}

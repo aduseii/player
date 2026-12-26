@@ -2278,6 +2278,19 @@ $("#panelBtn").onclick = () => toggleDrawer();
 const fitChrome = () => { const h = $(".top").offsetHeight + ($("#upbar").hidden ? 0 : $("#upbar").offsetHeight); document.documentElement.style.setProperty("--chrome-h", h + "px"); };
 try { const ro = new ResizeObserver(fitChrome); ro.observe($(".top")); ro.observe($("#upbar")); } catch {}
 window.addEventListener("resize", fitChrome); fitChrome();
+// The menu sits in the middle while it fits between the name and the buttons on the right, moves aside for a wide right side
+// (a download shows there), then gets closer together, and at last takes a line of its own.
+function fitNav(){
+  const c = document.documentElement.classList, side = $(".side"), gap = 10; if (!side.offsetWidth) return;
+  for (const [tight, two] of [[false, false], [true, false], [true, true]]) {
+    c.toggle("nav-tight", tight); c.toggle("nav-two", two); if (two) break;
+    const w = side.scrollWidth / 2 + gap, from = $(".brand").getBoundingClientRect().right + w, to = $(".top-r").getBoundingClientRect().left - w;
+    if (from <= to) { side.style.setProperty("--nav-x", Math.round(Math.max(from, Math.min(to, innerWidth / 2))) + "px"); return; }
+  }
+  side.style.removeProperty("--nav-x");
+}
+try { const ro = new ResizeObserver(fitNav); ro.observe($(".side")); ro.observe($(".top-r")); } catch {}
+window.addEventListener("resize", fitNav); if (document.fonts) document.fonts.ready.then(fitNav); fitNav();
 $("#drawerClose").onclick = () => toggleDrawer(false);
 $("#copyLinkBtn").onclick = () => {
   if (!cur || !cur.url) { toast("Local files don't have a link to copy.", true); return; }
