@@ -47,6 +47,7 @@
       "addons.js",
       "streams.js",
       "tvshots.js",
+      "access.js",
       "preload.js",
       "app/**/*",
       "build/icon.png",

@@ -1,5 +1,5 @@
 # Builds the Windows installer on GitHub's machines and publishes it as a Release.
-# Installed copies of Crave watch this repository's Releases and update themselves.
+# Installed copies of Crave update themselves from it, through crave-live-tv.vercel.app/pc, which checks each person's code.
 #
 # It runs whenever files change on the main branch. If package.json still has a version
 # that's already fully released, it stops early; raise "version" to publish an update.
@@ -65,22 +65,14 @@ jobs:
         shell: bash
         run: node scripts/test-stream.js || node scripts/test-stream.js   # it measures time, so a busy machine gets a second go
 
-      - name: Point updates at this repository
-        if: steps.ver.outputs.skip != 'true'
-        shell: bash
-        run: |
-          node -e "const f='package.json',p=require('./'+f);p.craveReleasesUrl='https://github.com/'+process.env.GITHUB_REPOSITORY+'/releases/latest';require('fs').writeFileSync(f,JSON.stringify(p,null,2))"
-
       - name: Build v${{ steps.ver.outputs.version }}
         if: steps.ver.outputs.skip != 'true'
         shell: bash
         run: |
           node scripts/prepare.js
           npx electron-builder --win --x64 --publish never \
-            -c.publish.provider=github \
-            -c.publish.owner="${GITHUB_REPOSITORY%/*}" \
-            -c.publish.repo="${GITHUB_REPOSITORY#*/}" \
-            -c.publish.releaseType=release
+            -c.publish.provider=generic \
+            -c.publish.url=https://crave-live-tv.vercel.app/pc/file/
           ls -l dist
 
       - name: Publish v${{ steps.ver.outputs.version }}
