@@ -2,7 +2,7 @@
 @font-face{font-family:"Mona Sans";font-weight:200 900;font-stretch:75% 125%;src:url(fonts/mona.woff2) format("woff2")}
 /* 1rem is 1/96 of the screen width, so the layout is the same on every TV. */
 /* White is what the remote is on. Red is only for now (--live) and for how far something was watched (--seen). */
-:root{--ink:#000;--panel:#16181b;--panel2:#24272c;--line:rgba(255,255,255,.22);--fg:#fff;--muted:#adb1b8;--honey:#fff;--honey-ink:#0a0b0d;--seen:#e50914;--live:#ff3b30;--focus:#fff;--focus-ink:#0a0b0d;--bad:#ff8078;--font:"Albert Sans",system-ui,sans-serif;font-size:calc(100vw / 96)}
+:root{--ink:#000;--panel:#16181b;--panel2:#24272c;--line:rgba(255,255,255,.22);--fg:#fff;--muted:#adb1b8;--honey:#fff;--honey-ink:#0a0b0d;--seen:#e50914;--skim:#ff8a00;--live:#ff3b30;--focus:#fff;--focus-ink:#0a0b0d;--bad:#ff8078;--font:"Albert Sans",system-ui,sans-serif;font-size:calc(100vw / 96)}
 *{box-sizing:border-box;margin:0}
 [hidden]{display:none!important}
 html,body{height:100%;overflow:hidden;background:var(--ink);color:var(--fg)}
@@ -167,6 +167,14 @@ body{font:400 1.5rem/1.35 var(--font);-webkit-font-smoothing:antialiased;user-se
 .full .sub{color:#ccc;margin-top:.3rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .full .time{display:flex;justify-content:space-between;color:#ccc;font-variant-numeric:tabular-nums;font-weight:600;font-size:1.35rem}
 .full .bar{height:.6rem;background:rgba(255,255,255,.25)}
+.film .bar i{background:var(--skim)}
+/* the row of pictures that slides along with each skip (filmstrip.js) */
+.scan .shade>:not(.bar):not(.time){visibility:hidden}.scan .shade .btns{display:none}.scan .shade{padding-top:22rem}
+.fstrip{position:absolute;left:0;right:0;bottom:7.4rem;height:16rem;opacity:0;transition:opacity .2s;pointer-events:none}.fstrip.on{opacity:1}
+.fs-row .fs-c{position:absolute;left:50%;bottom:3.6rem;width:17rem;margin-left:-8.5rem;aspect-ratio:var(--film,1.7778);border-radius:.5rem;overflow:hidden;background:#17191d;transform:translateX(calc(var(--d) * 17.6rem)) scale(.86);transform-origin:50% 100%;transition:transform .22s cubic-bezier(.2,.8,.2,1),opacity .22s}
+.fs-row .fs-c:not(.mid):not(.soon) img{filter:brightness(.68)}.fs-row .fs-c.mid{transform:none;z-index:1;box-shadow:0 0 0 .25rem #fff}.fs-row .fs-c.off{opacity:0}
+.fs-c img{width:100%;height:100%;object-fit:cover;display:block}.fs-c.soon img{filter:brightness(.45)}
+.fs-cap{position:absolute;left:0;right:0;bottom:.5rem;display:flex;justify-content:center;gap:.9rem;font-weight:700;font-size:1.7rem;font-variant-numeric:tabular-nums}.fs-cap span{color:rgba(255,255,255,.72);font-weight:600}
 .full .drawer{position:absolute;left:0;top:0;bottom:0;width:42rem;background:rgba(15,15,15,.96);padding:2.8rem 1.6rem 2.2rem 4rem;display:flex;flex-direction:column;gap:1rem}
 .full .drawer .vlist{flex:1}
 .full .drawer h3,.menu h3{font:700 1.9rem/1 var(--font);padding-left:.8rem}
