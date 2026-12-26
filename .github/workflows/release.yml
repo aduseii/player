@@ -1,5 +1,5 @@
 # Builds the Windows installer on GitHub's machines and publishes it as a Release.
-# Installed copies of Crave update themselves from it, through crave-live-tv.vercel.app/pc, which checks each person's code.
+# Installed copies of Crave update themselves from it, through crave-live-tv.vercel.app/pc, which checks the password.
 #
 # It runs whenever files change on the main branch. If package.json still has a version
 # that's already fully released, it stops early; raise "version" to publish an update.
@@ -36,6 +36,12 @@ jobs:
         run: |
           V=$(node -p "require('./package.json').version")
           echo "version=$V" >> "$GITHUB_OUTPUT"
+          # Most updates are only Crave's own code and go out with scripts/release-code.js. "shell" names the version that has an installer.
+          if [ "$(node -p "require('./package.json').shell")" != "$V" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::$V needs no installer. Send it out with scripts/release-code.js."
+            exit 0
+          fi
           if gh release view "v$V" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "latest.yml"; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
             echo "::notice::Version $V is already released. Raise \"version\" in package.json to publish an update."

@@ -4,15 +4,17 @@ Crave is a video player for links, HLS/DASH streams, torrents and files on your 
 
 ## How updates work
 
-Every time files change in this repository, GitHub builds the Windows installer (the **Build and release Crave** workflow under the **Actions** tab) and publishes it on the **Releases** page. Installed copies of Crave look for a new version on launch and every six hours, download it quietly, and show **"Crave x.y.z is ready · Restart now"**. They ask `crave-live-tv.vercel.app/pc`, which checks the person's code and passes them on to the release, so this repository can be private. If you pick Later, the update installs the next time Crave closes.
+Installed copies look for a new version on launch and every six hours, get it quietly, and show **"Crave x.y.z is ready · Restart now"**. They only ask `crave-live-tv.vercel.app/pc`, which wants the password's pass, so this repository can be private. There are two kinds of update:
 
-A build only publishes when `"version"` in `package.json` is higher than the last release. Each change should raise it: `1.1.0` → `1.1.1` for fixes, `1.2.0` for new features.
+**Crave's own code (nearly every update).** A signed package of about 500 KB, kept in aduseii/crave-live-tv. No installer, no GitHub key.
 
-### Publishing a change from the GitHub website
+1. Raise `"version"` in `package.json` (and `package-lock.json`), leave `"shell"` as it is, commit and push to main. GitHub builds nothing.
+2. `git fetch --tags`, then `CRAVE_PC_KEY=<path of crave-pc-update-key.pem> node scripts/release-code.js ../crave-live-tv`. The key is in the project files' secrets folder; never put it in a repository.
+3. Commit and push crave-live-tv. PCs pick it up within six hours, or when Crave is opened.
 
-1. Open the repository, click **Add file → Upload files**, and drop in the changed files, keeping their folders (for example `src/crave.html`).
-2. Click **Commit changes**.
-3. Open the **Actions** tab. The build takes about 10 minutes. A green tick means the new version is on the Releases page and installed copies will pick it up.
+`boot.js` starts the newest package from `%APPDATA%\Crave\code`. One that fails to start, or shows no page within 45 seconds, is put aside by itself and the version before it runs again (noted in `crash-log.txt`).
+
+**A new installer (rare).** Needed when Electron, another installed package, FFmpeg, `boot.js`, the fonts or other files in `app/vendor`, or the installer itself changes; `release-code.js` refuses most of those. Set `"shell"` to the new `"version"`, push to main, and GitHub builds it in about 5 to 10 minutes (**Actions** tab). Then run steps 2 and 3 as well. While this repository is private and the site has no `RELEASES_KEY`, PCs cannot fetch an installer themselves: they show a Download button that leads to the **Releases** page here, for the owner, signed in to GitHub.
 
 If a build fails, open it in the Actions tab; the red step shows what went wrong.
 
@@ -32,7 +34,8 @@ You need [Node.js](https://nodejs.org) 20 or newer.
 - `livetv.js` is the live TV engine: one connection to the provider, playback, and recording. `scripts/test-live.js` checks it, and the release build runs that before publishing.
 - `addons.js` is the engine for Movies & shows: it speaks the Stremio add-on protocol to the add-ons you add, and lists the files in your own Real-Debrid or TorBox account. `streams.js` reads, merges, filters and sorts what they find. `src/discover.js` and `src/discover.css` are the screens. `scripts/test-addons.js` checks the engine against pretend add-ons (`scripts/mock-addons.js`), and the release build runs it.
 - `tvshots.js` collects screenshots taken on the Fire TV over the home network while Crave is open. The TV's half is `Shots.java` in aduseii/crave-live-tv; `player/test/shots.js` there checks both together.
-- `access.js` and `src/lock.html` ask for a personal code the first time an installed copy opens. Who has a code is decided in aduseii/crave-live-tv (`web/person.js`). Someone removed there is locked out the next time their copy opens with internet; a site that is down locks nobody out. `npm start` asks for no code.
+- `access.js` and `src/lock.html` ask for the password the first time an installed copy opens. It is checked by aduseii/crave-live-tv (`web/server/password.js`), where the owner chooses it. A site that is down locks nobody out. `npm start` asks for nothing.
+- `boot.js` starts Crave, `codeupdate.js` fetches and checks updates of its code, `scripts/release-code.js` makes them.
 - `live/` holds the Live TV screens, built from `player/` in aduseii/crave-live-tv. Change them there, then copy the build here.
 - `preload.js` is the small bridge the page uses to reach those (`window.craveNative`).
 - `build/icon.ico` and `build/icon.png` are the app icon; replace both to change it.
@@ -43,7 +46,7 @@ You need [Node.js](https://nodejs.org) 20 or newer.
 
 - Movies & shows comes with no sources, only Cinemeta (Stremio's public list of titles). Your add-on links and debrid keys are kept in `%APPDATA%\Crave\addons.dat`, encrypted by Windows for your account; the page and the library never hold them, so a saved film finds a fresh link each time it is resumed.
 - The installer isn't code-signed, so Windows SmartScreen warns on first install ("More info → Run anyway"). Updates install without that prompt.
-- The portable exe can't replace itself; it shows a download link when a new version is out.
+- The portable exe updates Crave's own code too, but shows a download link when a new installer is needed.
 - Screenshots save to `Pictures\Crave` and clips to `Videos\Crave Clips` (both changeable in Settings).
 - Screenshots from the Fire TV save to the same folder. Both must be signed in to the same IPTV line and on the same network. Crave keeps a key made from the login (`tv-shots.json`), never the login itself.
 - Live TV recordings save to the clips folder. While recording, the file ends in `(recording).ts`; it becomes an MP4 when you stop. Your IPTV login stays on this computer.

@@ -197,11 +197,11 @@ function create({ file, seal, unseal, onPart = () => {}, agent = "Crave" }){
     if (!link(r && r.data)) throw say("TorBox did not send a link for this file."); return r.data;
   }
 
-  /* ---------- the setup saved by Crave on the web: its access code brings over the same add-ons and debrid keys ---------- */
+  /* ---------- the setup saved by Crave on the web: its password brings over the same add-ons and debrid keys ---------- */
   async function fromWeb(code){
     const post = (at, body, cookie) => fetch(`${WEB}/api/${at}`, { method: "POST", headers: { "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) }).catch(() => { throw say("Crave on the web did not answer. Try again in a minute."); });
-    const c = String(code || "").trim(); if (!c) throw say("Enter your access code first.");
-    const r = await post("login", { code: c }); if (r.status === 401) throw say("That code isn't right."); if (!r.ok) throw say(r.status === 429 ? "Too many wrong codes. Wait a minute." : "Crave on the web did not answer. Try again in a minute.");
+    const c = String(code || "").trim(); if (!c) throw say("Enter your password first.");
+    const r = await post("login", { code: c }); if (r.status === 401) throw say(await r.json().then(j => j.error).catch(() => "") || "That password isn't right."); if (!r.ok) throw say(r.status === 429 ? "Too many wrong tries. Wait a minute." : "Crave on the web did not answer. Try again in a minute.");
     const cookie = String(r.headers.get("set-cookie") || "").split(";")[0], s = await post("setup", {}, cookie).then(x => (x.ok ? x.json() : null)).catch(() => null);
     if (!s) throw say("Crave on the web didn't send your setup. Try again in a minute.");
     const val = k => s[k] && s[k].v, d = load(), names = [], failed = [];
@@ -213,7 +213,7 @@ function create({ file, seal, unseal, onPart = () => {}, agent = "Crave" }){
   }
 
   /* ---------- where things were left, shared with the person's other devices ---------- */
-  // Sends this device's notes and gives back everyone's, or null when this device was never given the access code.
+  // Sends this device's notes and gives back everyone's, or null when this device was never given the password.
   async function places(mine, pass = load().pass){
     if (!pass) return null;
     const r = await fetch(`${WEB}/api/places`, { method: "POST", headers: { "Content-Type": "application/json", Cookie: pass }, body: JSON.stringify(mine || {}), signal: AbortSignal.timeout(15000) }).catch(() => { throw say("Crave on the web did not answer."); });

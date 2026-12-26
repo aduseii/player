@@ -80,7 +80,7 @@ let mine = C.store.get("mylist", []), watched = C.store.get("watched", {});
 const inList = id => mine.some(m => m.id === id);
 function toggleMine(m){ const had = inList(m.id); mine = had ? mine.filter(x => x.id !== m.id) : [{ id: m.id, type: m.type, name: m.name, poster: m.poster, year: m.year }, ...mine].slice(0, 500); C.store.set("mylist", mine); C.toast(had ? `${m.name} removed from My list` : `${m.name} added to My list`); }
 function setWatched(id, on){ if (on) watched[id] = Date.now(); else delete watched[id]; C.store.set("watched", watched); }
-/* ---------------- where things were left, the same on every device that uses the access code ---------------- */
+/* ---------------- where things were left, the same on every device that uses the password ---------------- */
 // Notes: { video id: { at, t, d (seconds), done or gone, m } }; t is 0 for an episode that is only next in line. The newest one wins.
 let sharing = false, shareMore = false, shareAt = 0, sharedOn = true;
 function myPlaces(){
@@ -430,7 +430,7 @@ function form(label, attrs, button, submit){
   i.addEventListener("keydown", e => e.stopPropagation());
   return h("form", { class: "dv-form", onsubmit: async e => { e.preventDefault(); if (b.disabled) return; b.disabled = true; b.textContent = "Checking…"; err.hidden = true; try { await submit(i.value); i.value = ""; } catch (x) { err.textContent = x.message; err.hidden = false; } b.disabled = false; b.textContent = button; } }, h("label", {}, h("span", {}, label), i), b, err);
 }
-const webForm = done => form("Your Crave access code (the one for Crave on the web)", { type: "password" }, "Bring my setup over", async c => { const r = await ask("fromWeb", c); C.toast(`Added ${r.names.join(", ")}`); if (r.failed.length) C.toast(`${r.failed.join(", ")} did not answer.`, true); sharedOn = true; share(); await reload(); done(); });
+const webForm = done => form("Your Crave password", { type: "password" }, "Bring my setup over", async c => { const r = await ask("fromWeb", c); C.toast(`Added ${r.names.join(", ")}`); if (r.failed.length) C.toast(`${r.failed.join(", ")} did not answer.`, true); sharedOn = true; share(); await reload(); done(); });
 const linkForm = done => form("Add-on link (ends in manifest.json)", { type: "password", placeholder: "https://…/manifest.json" }, "Add", async l => { const n = await ask("add", l); C.toast(`${n} added`); await reload(); done(); });
 function welcome(done = () => {}){
   return h("div", { class: "dv-setup dv-welcome" }, h("h2", {}, "Connect your add-ons to start watching"), h("p", {}, "You can browse and search already. To play something, Crave needs an add-on that finds sources, such as your own AIOStreams link with your debrid account in it."), h("div", { class: "dv-two" }, webForm(done), linkForm(done)));
@@ -447,7 +447,7 @@ function setupPage(){
       h("section", { class: "dv-setup" }, h("h2", {}, "Your add-ons"), h("p", {}, "Crave asks every add-on that is switched on and puts what they find into one list. When two have the same file, the one higher up is used first."),
         h("div", { class: "dv-list" }, state.addons.map((a, i) => h("div", { class: `dv-addon${a.on ? "" : " off"}` }, pic(a.logo, a.name[0], "dv-logo"), h("span", { class: "dv-at" }, h("b", {}, a.name), h("small", {}, a.bad ? `Not answering: ${a.bad}` : [a.host, a.streams && "finds sources", a.catalogs && `${a.catalogs} list${a.catalogs > 1 ? "s" : ""}`].filter(Boolean).join(", "))),
           iconBtn(I.up, `Move ${a.name} up`, act(a.id, "up"), { disabled: !i }), iconBtn(I.down, `Move ${a.name} down`, act(a.id, "down"), { disabled: i === n - 1 }), a.builtin ? null : iconBtn(I.x, `Remove ${a.name}`, act(a.id, "remove")), h("span", { class: "switch" }, h("input", { type: "checkbox", checked: a.on, "aria-label": `Use ${a.name}`, onchange: act(a.id, a.on ? "off" : "on") }), h("i", {}))))),
-        h("div", { class: "dv-two" }, linkForm(done), webForm(done)), h("p", { class: "dv-note" }, state.shared ? "Where you left off is shared with your other devices." : "Enter your access code here to share where you left off with your Fire TV and phone.")),
+        h("div", { class: "dv-two" }, linkForm(done), webForm(done)), h("p", { class: "dv-note" }, state.shared ? "Where you left off is shared with your other devices." : "Enter your password here to share where you left off with your Fire TV and phone.")),
       h("section", { class: "dv-setup" }, h("h2", {}, "How sources are sorted"), h("div", { class: "dv-opts" },
         pick("Order", "", "sort", SORTS), pick("Preferred resolution", "This comes first, then the ones below it", "prefer", [[2160, "4K"], [1080, "1080p"], [720, "720p"]], true), pick("Preferred language", "Files that name other languages go down the list", "lang", LANGS), pick("Not ready yet", "Files your debrid service would still have to download", "uncached", [["last", "Put at the end"], ["hide", "Hide"], ["show", "Mix in"]]),
         sw("Merge copies of the same file", "The others are kept as spares in case one fails", "merge"))),

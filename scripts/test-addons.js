@@ -74,5 +74,5 @@ test("with pretend add-ons", async t => {
 
   const id = s.addons[1].id; await ok("change", id, "down"); assert.equal((await ok("state")).addons[2].id, id); await ok("change", id, "off"); assert.equal((await ok("streams", "movie", "tt1000002")).sources, 1); await ok("change", id, "remove"); await ok("change", "cinemeta", "remove");
   assert.deepEqual((await make().handle("state")).ok.addons.map(a => a.name), ["Cinemeta", "Second Source"], "the setup survives a restart");
-  assert.match(await no("fromWeb", "bad"), /isn't right/); assert.deepEqual(await ok("fromWeb", "test-code"), { names: ["AIOStreams", "Real-Debrid"], failed: [] });
+  assert.match(await no("fromWeb", "bad"), /^no$/); assert.deepEqual(await ok("fromWeb", "test-code"), { names: ["AIOStreams", "Real-Debrid"], failed: [] });
 });

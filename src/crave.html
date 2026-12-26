@@ -5254,7 +5254,7 @@ if (N && N.onUpdate) {
       current: on + " It's up to date.",
       downloading: `Downloading Crave ${s.version || ""}… ${s.percent || 0}%`,
       ready: `Crave ${s.version} is downloaded and installs when you restart.`,
-      manual: `Crave ${s.version} is out. This portable copy can't update itself, so download the new one.`,
+      manual: `Crave ${s.version} is out. Download it to update.`,
       error: on + " Couldn't check for updates (" + (s.error || "no connection") + ").",
       unavailable: on + " Only the installed app updates itself."
     }[s.state] || on;
@@ -5268,7 +5268,7 @@ if (N && N.onUpdate) {
     if (!show) return;
     bar.innerHTML = s.state === "ready"
       ? `<span><strong>Crave ${esc(s.version)}</strong> is ready. Restart to finish updating; your place in the video is saved.</span>`
-      : `<span><strong>Crave ${esc(s.version)}</strong> is out. Download it to replace this portable copy.</span>`;
+      : `<span><strong>Crave ${esc(s.version)}</strong> is out. Download it to update.</span>`;
     const go = document.createElement("button"); go.className = "btn sm primary"; go.textContent = s.state === "ready" ? "Restart now" : "Download";
     go.onclick = () => s.state === "ready" ? restart() : N.openExternal(s.url);
     const later = document.createElement("button"); later.className = "btn sm ghost"; later.textContent = "Later";

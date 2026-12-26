@@ -1,4 +1,4 @@
-// Crave is private: each person has a code, and this keeps the pass that the code gives.
+// Crave is private: it asks for the password once, and this keeps the pass it gives.
 // The site only locks a copy when it answers that the pass has ended. No internet or a site that is down never locks anyone out.
 const fs = require("node:fs");
 const SITE = process.env.CRAVE_PC || "https://crave-live-tv.vercel.app/pc";
@@ -16,8 +16,8 @@ function create({ file, seal, unseal }){
     async enter(code){
       let r; try { r = await ask("/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: String(code || "").slice(0, 100) }) }); } catch { return { error: "No answer. Check your internet connection." }; }
       const j = await r.json().catch(() => ({}));
-      if (r.status === 401) return { error: "That code isn't right." };
-      if (!r.ok || typeof j.pass !== "string") return { error: r.status === 429 ? "Too many wrong codes. Wait a minute." : "Crave's site didn't answer. Try again in a minute." };
+      if (r.status === 401) return { error: j.error || "That password isn't right." };
+      if (!r.ok || typeof j.pass !== "string") return { error: r.status === 429 ? "Too many wrong tries. Wait a minute." : "Crave's site didn't answer. Try again in a minute." };
       have = { pass: j.pass }; try { fs.writeFileSync(file, seal(JSON.stringify(have))); } catch {}   // not saved: asks again next time
       return { ok: true };
     },

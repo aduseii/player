@@ -1,8 +1,9 @@
 {
   "name": "crave",
-  "version": "1.42.0",
+  "version": "1.43.0",
   "description": "Crave video player",
-  "main": "main.js",
+  "shell": "1.43.0",
+  "main": "boot.js",
   "scripts": {
     "prepare": "node scripts/prepare.js",
     "start": "node scripts/prepare.js && electron .",
@@ -40,7 +41,9 @@
       "buildResources": "build"
     },
     "files": [
+      "boot.js",
       "main.js",
+      "codeupdate.js",
       "streamcache.js",
       "previews.js",
       "livetv.js",

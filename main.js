@@ -6,6 +6,9 @@ const os = require("node:os");
 const { pathToFileURL } = require("node:url");
 const { spawn } = require("node:child_process");
 
+const BOOT = global.craveBoot || null;                       // set by boot.js, which starts this file
+const VERSION = require("./package.json").version;         // of this code; app.getVersion() is the installer's
+const SHELL_APP = path.join(app.getAppPath(), "app");      // vendor files always come with the installer
 const APP_DIR = path.join(__dirname, "app");
 const TMP = path.join(os.tmpdir(), "crave-" + process.pid);
 const VIDEO_RE = /\.(mp4|m4v|mkv|webm|mov|avi|wmv|flv|ts|m2ts|mts|ogv|mpg|mpeg|3gp|mp3|m4a|flac|wav|ogg|opus|aac|torrent)$/i;
@@ -103,8 +106,8 @@ function start(){
     if (rel === "/" || rel === "") rel = "/index.html";
     if (locked()) { if (rel === "/index.html") rel = "/lock.html"; else if (!rel.startsWith("/vendor/fonts/")) return new Response("Locked", { status: 403 }); }
     else if (rel === "/proxy" || rel.startsWith("/live-api/")) return liveTV().handle(req);
-    const file = path.normalize(path.join(APP_DIR, rel));
-    if (!file.startsWith(APP_DIR)) return new Response("Not found", { status: 404 });
+    const base = rel.startsWith("/vendor/") ? SHELL_APP : APP_DIR, file = path.normalize(path.join(base, rel));
+    if (!file.startsWith(base)) return new Response("Not found", { status: 404 });
     return net.fetch(pathToFileURL(file).toString());
   });
 
@@ -140,7 +143,7 @@ function createWindow(){
     }
   });
   win.once("ready-to-show", () => win.show());
-  win.webContents.on("did-finish-load", () => { if (locked()) return; if (tvShots) tvShots.start(); if (pendingOpen.length) { win.webContents.send("open", pendingOpen); pendingOpen = []; } });
+  win.webContents.on("did-finish-load", () => { if (locked()) { if (BOOT) BOOT.good(); return; } if (tvShots) tvShots.start(); if (pendingOpen.length) { win.webContents.send("open", pendingOpen); pendingOpen = []; } });
   // if the page crashes (often the graphics driver), log why and bring the window back instead of leaving it blank
   const contentsId = win.webContents.id;
   win.webContents.once("destroyed", () => stopPlaybackFallback(contentsId));
@@ -445,7 +448,7 @@ function crashLog(msg){
   try {
     const f = path.join(app.getPath("userData"), "crash-log.txt");
     let old = ""; try { old = fs.readFileSync(f, "utf8").slice(-20000); } catch {}
-    fs.writeFileSync(f, old + new Date().toISOString() + "  Crave " + app.getVersion() + "  " + msg + "\n");
+    fs.writeFileSync(f, old + new Date().toISOString() + "  Crave " + VERSION + "  " + msg + "\n");
   } catch {}
 }
 app.on("child-process-gone", (_e, d) => { if (d.reason !== "clean-exit") crashLog(d.type + " process " + d.reason + " (exit " + d.exitCode + ")" + (d.name ? " " + d.name : "")); });
@@ -634,7 +637,7 @@ ipcMain.handle("sub-stop-all", () => { for (const j of sstreams.values()) { j.st
 // The add-on links and debrid keys are logins: the file is encrypted with Windows' own protection.
 let addonsMod = null;
 const titles = () => addonsMod || (addonsMod = require("./addons").create({
-  file: path.join(app.getPath("userData"), "addons.dat"), agent: "Crave/" + app.getVersion(),
+  file: path.join(app.getPath("userData"), "addons.dat"), agent: "Crave/" + VERSION,
   seal: s => safeStorage.isEncryptionAvailable() ? Buffer.concat([Buffer.from("E"), safeStorage.encryptString(s)]) : Buffer.from("P" + s),
   unseal: b => b[0] === 69 ? safeStorage.decryptString(b.subarray(1)) : b.subarray(1).toString("utf8"),
   onPart: p => { if (win && !win.isDestroyed()) win.webContents.send("discover-part", p); }
@@ -884,7 +887,7 @@ const MOCK = process.env.CRAVE_SUBS_MOCK || "";          // test hook: a local s
 const OS_API = MOCK ? MOCK + "/os/api/v1" : "https://api.opensubtitles.com/api/v1";
 const SUBDL_API = MOCK ? MOCK + "/subdl/api/v1/subtitles" : "https://api.subdl.com/api/v1/subtitles";
 const SUBDL_DL = MOCK ? MOCK + "/subdl/dl" : "https://dl.subdl.com";
-const uaString = () => `Crave v${app.getVersion()}`;
+const uaString = () => `Crave v${VERSION}`;
 async function getJSON(url, opts = {}){
   const res = await net.fetch(url, opts);
   const text = await res.text();
@@ -1175,14 +1178,19 @@ ipcMain.handle("enter-code", async (_e, code) => { const r = await access().ente
 // Asked shortly after opening. Someone removed while watching is not cut off; the lock shows the next time Crave opens.
 app.whenReady().then(() => setTimeout(async () => { if (!locked() && accessMod && await access().check() && win && !win.isDestroyed()) win.webContents.reload(); }, 1500));
 
-/* ---------- self-updating, from the private releases through Crave's own site ---------- */
-const pkg = require("./package.json");
+/* ---------- self-updating, through Crave's own site ---------- */
+// Most updates are only Crave's own code (codeupdate.js). The installer's updater is asked when a new installer is needed or the site has no such package.
 const PORTABLE = !!process.env.PORTABLE_EXECUTABLE_DIR;
-let updState = { state: "idle", current: app.getVersion() };
-function setUpd(s){ updState = { ...updState, ...s, current: app.getVersion() }; if (win && !win.isDestroyed()) win.webContents.send("update", updState); }
-let autoUpdater = null;
+let updState = { state: "idle", current: VERSION };
+function setUpd(s){ updState = { ...updState, ...s, current: VERSION }; if (win && !win.isDestroyed()) win.webContents.send("update", updState); }
+let autoUpdater = null, codeMod = null, wants = null;   // wants: the version that needs a new installer
+const RELEASES = "https://github.com/aduseii/player/releases/latest";
+const code = () => codeMod || (BOOT && (app.isPackaged || process.env.CRAVE_PC) ? codeMod = require("./codeupdate").create({ boot: BOOT, version: VERSION, site: access().site, headers: () => access().headers(), say: setUpd }) : null);
 function initUpdater(){
   // Only real installs update themselves. CRAVE_UPDATE_TEST lets a dev build try it against a test server.
+  if (!app.isPackaged && !process.env.CRAVE_UPDATE_TEST && !process.env.CRAVE_PC) return;
+  setTimeout(checkUpdates, 5000);
+  setInterval(checkUpdates, 6 * 60 * 60 * 1000);
   if (!app.isPackaged && !process.env.CRAVE_UPDATE_TEST) return;
   try {
     const eu = require("electron-updater");
@@ -1198,21 +1206,29 @@ function initUpdater(){
   autoUpdater.on("update-available", info => setUpd({ state: PORTABLE ? "manual" : "downloading", version: info.version, percent: 0, url: access().site }));
   autoUpdater.on("download-progress", p => setUpd({ state: "downloading", percent: Math.round(p.percent) }));
   autoUpdater.on("update-downloaded", info => setUpd({ state: "ready", version: info.version }));
-  autoUpdater.on("error", err => setUpd({ state: "error", error: String(err && err.message || err).split("\n")[0].slice(0, 200) }));
-  setTimeout(checkUpdates, 5000);
-  setInterval(checkUpdates, 6 * 60 * 60 * 1000);
+  autoUpdater.on("error", err => setUpd(wants ? { state: "manual", version: wants, url: RELEASES } : { state: "error", error: String(err && err.message || err).split("\n")[0].slice(0, 200) }));
 }
 async function checkUpdates(){
-  if (!autoUpdater || locked()) return;
+  if (locked()) return;
+  const c = code(); wants = null;
+  if (c) {
+    if (updState.state !== "ready") setUpd({ state: "checking" });
+    const r = await c.check();
+    if (r.is === "ready") return setUpd({ state: "ready", version: r.version });
+    if (r.is === "current") return setUpd({ state: "current", checkedAt: Date.now() });
+    if (r.is === "failed") return setUpd({ state: "error", error: r.error });
+    if (r.is === "shell") { wants = r.version; if (!autoUpdater) return setUpd({ state: "manual", version: wants, url: RELEASES }); }
+  }
+  if (!autoUpdater) return setUpd({ state: "unavailable" });
   autoUpdater.requestHeaders = access().headers();   // the updater drops this when the site sends it on to the file itself
   await autoUpdater.checkForUpdates().catch(() => {});
 }
-ipcMain.handle("update-state", () => updState);
+ipcMain.handle("update-state", () => { if (BOOT) BOOT.good(); return updState; });   // the page asks this once it is up
 ipcMain.handle("update-check", async () => {
-  if (!autoUpdater) return setUpd({ state: "unavailable" });
+  if (!autoUpdater && !code()) return setUpd({ state: "unavailable" });
   await checkUpdates();
 });
-ipcMain.handle("update-install", async () => { if (!autoUpdater || updState.state !== "ready") return; if (liveMod) await liveMod.shutdown(); setImmediate(() => autoUpdater.quitAndInstall(true, true)); });
+ipcMain.handle("update-install", async () => { if (updState.state !== "ready") return; if (liveMod) await liveMod.shutdown(); if (codeMod && codeMod.ready()) { app.relaunch(BOOT.portable()); return app.quit(); } setImmediate(() => autoUpdater.quitAndInstall(true, true)); });
 ipcMain.handle("open-external", (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
 app.whenReady().then(initUpdater);
 
