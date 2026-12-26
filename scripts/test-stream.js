@@ -65,7 +65,10 @@ const tests = {
   async "thumbnails on a line for one connection"(){ let two = 0; const s = await server({ size: 60, rate: 12, act: (k, a, st) => { if (busy && st.open > 1) two++; return null; } }); let busy = false; const c = create({ ua: "x" }), o = await c.open(s.url); c.about(o.id, { secs: 60, single: true }); const f = watch(o.url, { stats: () => c.stats(o.id), rate: 1, secs: 12 }); await wait(5000); busy = true; const p = peeks(o.url, 60); const r = await f; const k = p.stop(); check(this.name, !r.stalls && !r.bad && !k.bad && k.got > 0 && !two, { r, k, two }); return [s, c]; },
   async "a skip"(){ const s = await server({ size: 600, rate: 8, lag: 120 }); const c = create({ ua: "x" }), o = await c.open(s.url); await watch(o.url, { stats: () => c.stats(o.id), rate: 5, secs: 3 }); const r = await watch(o.url, { stats: () => c.stats(o.id), rate: 5, from: 400 * MB, secs: 6 }); check(this.name, !r.stalls && !r.bad && r.first < 1500, r); console.log("    ", r); return [s, c]; }
 };
+// A few at a time: all at once they slow each other down on a small build machine, and the start times are measured.
 (async () => {
-  await Promise.all(Object.entries(tests).filter(([name]) => !process.argv[2] || name.includes(process.argv[2])).map(async ([name, f]) => { const [s, c] = await f.call({ name }); c.shutdown(); s.close(); }));
+  const todo = Object.entries(tests).filter(([name]) => !process.argv[2] || name.includes(process.argv[2])), quick = ["a fast server", "a skip"];
+  const rest = todo.filter(([n]) => !quick.includes(n)), groups = [...todo.filter(([n]) => quick.includes(n)).map(t => [t]), rest.filter((t, i) => i % 2), rest.filter((t, i) => !(i % 2))];
+  for (const g of groups) await Promise.all(g.map(async ([name, f]) => { const [s, c] = await f.call({ name }); c.shutdown(); s.close(); }));
   console.log(failed ? `${failed} FAILED` : "stream cache: all good"); process.exit(failed ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
