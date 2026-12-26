@@ -234,16 +234,27 @@ const bestOf = r => { const s = r && r.rows[0]; return s ? [resName(s.res), s.au
 const versions = r => (r && r.rows.length ? `${r.rows.length} version${r.rows.length > 1 ? "s" : ""}${r.waiting && r.waiting.length ? " so far" : ""}` : r && !(r.waiting || []).length ? "None found" : "Looking…");
 const facts = M => h("p", { class: "dv-facts" }, [M.year.replace(/[-–]$/, " to now").replace(/-/, "–"), M.runtime.replace(/^(\d+) min$/, (x, n) => (n >= 60 ? `${Math.floor(n / 60)}h ${n % 60}m` : x)), M.genres.slice(0, 2).join(", "), M.rating && `IMDb ${M.rating}`].filter(Boolean).map(x => h("span", {}, x)));
 const short = t => { const s = String(t || ""); if (s.length < 320) return s; const c = s.slice(0, 320), i = c.lastIndexOf(". "); return i > 120 ? c.slice(0, i + 1) : c.replace(/\s\S*$/, "") + "…"; };
-function heroOf(info){ const art = h("div", { class: "dv-art" }); return { art, el: h("div", { class: "dv-hero" }, art, h("div", { class: "dv-info" }, backBtn(), info)), set: src => { if (src) { const i = h("img", { alt: "" }); i.onload = () => i.classList.add("ok"); i.src = src; art.replaceChildren(i); } } }; }
+// The picture fills the window, whole; the words lie on its left and `low` is the strip along the bottom of the first screen
+function heroOf(info, low){
+  const art = h("div", { class: "dv-art" }), el = h("div", { class: `dv-hero${low ? "" : " low"}` }, art, h("div", { class: "dv-info" }, backBtn(), info), low || null);
+  return { el, set: src => { if (!src) { el.classList.add("low"); return; } const i = h("img", { alt: "" }); i.onload = () => i.classList.add("ok"); i.onerror = () => { i.remove(); el.classList.add("low"); }; i.src = src; art.replaceChildren(i); } };
+}
+// cards side by side, with an arrow at each end while there is more
+function strip(cells){
+  const track = h("div", { class: "st-track" }, cells), w = () => (cells[1] ? cells[1].offsetLeft - cells[0].offsetLeft : 1), go = d => () => track.scrollTo({ left: (Math.round(track.scrollLeft / w()) + d * Math.max(1, Math.floor(track.clientWidth * .85 / w()))) * w(), behavior: "smooth" });
+  const prev = iconBtn(I.left, "Back", go(-1), { class: "dv-arrow prev" }), next = iconBtn(I.right, "More", go(1), { class: "dv-arrow next" }), ends = () => { prev.hidden = track.scrollLeft < 8; next.hidden = track.scrollLeft + track.clientWidth > track.scrollWidth - 8; };
+  track.addEventListener("scroll", ends, { passive: true }); new ResizeObserver(ends).observe(track);
+  return { el: h("div", { class: "dv-rail" }, track, prev, next), at: i => { track.scrollLeft = i * w(); }, get x(){ return track.scrollLeft; }, set x(v){ track.scrollLeft = v; } };
+}
 function titlePage(m, at){
-  const name = h("div", { class: "dv-title" }), words = h("div", { class: "dv-words" }), acts = h("div", { class: "dv-acts" }), hero = heroOf([name, words, acts]), box = h("div", { class: "dv-below" }, loading("Loading…")), alike = h("div", {});
-  let M = null, season = null, src = null, shown1 = false; const page = { kind: m.type === "movie" ? "movie" : "series", el: h("div", { class: "dv dv-tp" }, hero.el, box, alike) };
+  const name = h("div", { class: "dv-title" }), words = h("div", { class: "dv-words" }), acts = h("div", { class: "dv-acts" }), box = h("div", { class: "dv-below" }, loading("Loading…")), alike = h("div", { class: "dv-below" }), low = h("div", { class: "dv-low" }, box), hero = heroOf([name, words, acts], low), under = h("div", { class: "dv-under" }, alike);
+  let M = null, season = null, src = null, shown1 = false, eps = null, epsOf = null, upId = ""; const page = { kind: m.type === "movie" ? "movie" : "series", el: h("div", { class: "dv dv-tp" }, hero.el, under) };
   name.append(logo("", m.name));
   function head(){
     if (!M) return; words.replaceChildren(facts(M), M.about ? h("p", { class: "dv-about" }, short(M.about)) : "", M.cast.length ? h("p", { class: "dv-cast" }, "With " + M.cast.slice(0, 3).join(", ")) : "");
     const kept = inList(M.id), list = [];
     if (M.videos.length) { const v = upNext(); if (v) { const e = entryOf(v.id), p = left(e); list.push(act("play", `${p ? "Resume" : "Play"} S${v.season} E${v.episode}`, p ? minsLeft(e) : "", () => (p ? resume(e) : playBest(M, v)), { class: "ta main" }), act(I.down, "Picture quality", "", () => open(episodePage(M, v)))); } }
-    else { const e = entryOf(M.play), p = left(e), r = src && src.now(); list.push(act("play", p ? `Resume at ${C.fmt(e.pos)}` : "Play", p ? minsLeft(e) : saved(M.play) ? "Saved on this PC" : bestOf(r), () => (p ? resume(e) : saved(M.play) ? playSaved(saved(M.play)) : src.first()), { class: "ta main" }), DL && DL.action(M, null), act(I.down, "Picture quality", versions(r), () => { shown1 = !shown1; src.el.hidden = !shown1; head(); if (shown1) src.el.scrollIntoView({ block: "center", behavior: "smooth" }); }, { "aria-expanded": String(shown1) })); }
+    else { const e = entryOf(M.play), p = left(e), r = src && src.now(); list.push(act("play", p ? `Resume at ${C.fmt(e.pos)}` : "Play", p ? minsLeft(e) : saved(M.play) ? "Saved on this PC" : bestOf(r), () => (p ? resume(e) : saved(M.play) ? playSaved(saved(M.play)) : src.first()), { class: "ta main" }), DL && DL.action(M, null), act(I.down, "Picture quality", versions(r), () => { shown1 = !shown1; src.el.hidden = !shown1; head(); if (shown1) src.el.scrollIntoView({ block: "start", behavior: "smooth" }); }, { "aria-expanded": String(shown1) })); }
     list.push(act(kept ? I.check : I.plus, kept ? "In my list" : "Add to my list", "", () => { toggleMine(M); head(); }, { "aria-pressed": String(kept) })); if (M.trailer) list.push(act("play", "Trailer", "Opens YouTube", () => C.openLink("https://www.youtube.com/watch?v=" + M.trailer)));
     const f = acts.contains(document.activeElement) ? [...acts.children].indexOf(document.activeElement) : -1; acts.replaceChildren(...list.filter(Boolean)); if (f >= 0 && acts.children[f]) acts.children[f].focus({ preventScroll: true });
   }
@@ -253,28 +264,33 @@ function titlePage(m, at){
     const half = l.filter(v => left(entryOf(v.id))).sort((a, b) => entryOf(b.id).updated - entryOf(a.id).updated)[0], lastAt = l.reduce((a, v) => Math.max(a, watched[v.id] || 0), 0), half1 = half && entryOf(half.id).updated >= lastAt ? half : null;
     if (half1) return half1; const i = l.findIndex(v => watched[v.id] === lastAt && lastAt); return l[i + 1] || l[0];
   }
-  function episodes(){
-    const seasons = [...new Set(M.videos.map(v => v.season))].sort((a, b) => (a || 999) - (b || 999)); if (season == null) { const v = upNext(); season = v ? v.season : seasons[0]; }
-    const list = M.videos.filter(v => v.season === season), out = list.filter(v => !(v.at > Date.now())), all = out.length && out.every(v => watched[v.id]);
-    box.replaceChildren(h("div", { class: "dv-bar" }, seasons.length > 1 ? h("select", { "aria-label": "Season", onchange: e => { season = +e.target.value; episodes(); } }, seasons.map(s => h("option", { value: s, selected: s === season }, s ? `Season ${s}` : "Specials"))) : h("h2", {}, "Episodes"), h("span", { class: "grow" }), out.length ? btn(all ? "Mark season as not watched" : "Mark season as watched", () => { out.forEach(v => setWatched(v.id, !all)); episodes(); head(); }, "sm ghost") : null, DL && out.length ? DL.season(M, out, season) : null),
-      h("div", { class: "dv-eps" }, list.map(v => { const soon = v.at > Date.now(), p = left(entryOf(v.id)), seen = !!watched[v.id];
-        return h("div", { class: `dv-ep${soon ? " soon" : ""}` }, h("button", { type: "button", class: "dv-hit", disabled: soon, onclick: () => open(episodePage(M, v)) }, h("span", { class: "dv-th" }, pic(v.thumb || M.background, String(v.episode), "wide"), p ? h("i", { class: "dv-part" }, h("b", { style: `width:${Math.round(p * 100)}%` })) : null),
-          h("span", { class: "dv-et" }, h("b", {}, `${v.episode}. ${v.name || "Episode " + v.episode}`), h("span", {}, soon ? `Airs ${day(v.at)}` : [seen ? "Watched" : p ? minsLeft(entryOf(v.id)) : "", v.at && day(v.at)].filter(Boolean).join(", ")), v.about ? h("em", {}, v.about) : null)),
-          soon ? null : h("span", { class: "dv-ea" }, iconBtn(I.check, seen ? "Mark as not watched" : "Mark as watched", () => { setWatched(v.id, !seen); episodes(); head(); }, { "aria-pressed": String(seen) }), iconBtn("play", `Play episode ${v.episode} with the best source`, () => playBest(M, v)), DL ? DL.episode(M, v) : null)); })));
+  function episodes(fresh){
+    const seasons = [...new Set(M.videos.map(v => v.season))].sort((a, b) => (a || 999) - (b || 999)), nextUp = upNext(); if (season == null) season = nextUp ? nextUp.season : seasons[0];
+    const list = M.videos.filter(v => v.season === season), out = list.filter(v => !(v.at > Date.now())), all = out.length && out.every(v => watched[v.id]), x = eps && epsOf === season && !fresh ? eps.x : null;
+    eps = strip(list.map(epCard)); epsOf = season; upId = nextUp ? nextUp.id : "";
+    box.replaceChildren(h("div", { class: "dv-bar" }, seasons.length > 1 ? h("select", { "aria-label": "Season", onchange: e => { season = +e.target.value; episodes(); } }, seasons.map(s => h("option", { value: s, selected: s === season }, s ? `Season ${s}` : "Specials"))) : h("h2", {}, "Episodes"), h("span", { class: "dv-count" }, `${list.length} episode${list.length === 1 ? "" : "s"}`), h("span", { class: "grow" }), out.length ? btn(all ? "Mark season as not watched" : "Mark season as watched", () => { out.forEach(v => setWatched(v.id, !all)); episodes(); head(); }, "sm ghost") : null, DL && out.length ? DL.season(M, out, season) : null),
+      eps.el);
+    if (x != null) eps.x = x; else eps.at(Math.max(0, list.indexOf(nextUp)));
+  }
+  function epCard(v){
+    const soon = v.at > Date.now(), p = left(entryOf(v.id)), seen = !!watched[v.id];
+    return h("div", { class: `dv-ep${soon ? " soon" : ""}` }, h("button", { type: "button", class: "dv-hit", disabled: soon, onclick: () => open(episodePage(M, v)) }, h("span", { class: "dv-th" }, pic(v.thumb || M.background, String(v.episode), "wide"), p ? h("i", { class: "dv-part" }, h("b", { style: `width:${Math.round(p * 100)}%` })) : null),
+      h("span", { class: "dv-et" }, h("b", {}, `${v.episode}. ${v.name || "Episode " + v.episode}`), h("span", {}, soon ? `Airs ${day(v.at)}` : [seen ? "Watched" : p ? minsLeft(entryOf(v.id)) : "", v.at && day(v.at)].filter(Boolean).join(", ")), v.about ? h("em", {}, v.about) : null)),
+      soon ? null : h("span", { class: "dv-ea" }, iconBtn(I.check, seen ? "Mark as not watched" : "Mark as watched", () => { setWatched(v.id, !seen); episodes(); head(); }, { "aria-pressed": String(seen) }), iconBtn("play", `Play episode ${v.episode} with the best source`, () => playBest(M, v)), DL ? DL.episode(M, v) : null));
   }
   async function more(){
-    const g = M.genres[0], c = g && state && state.catalogs.find(c => c.type === M.type && c.browse && c.genres.includes(g)); if (!c) return;
-    let l; try { l = (await ask("catalog", c.key, { genre: g })).filter(x => x.id !== M.id).slice(0, 10); } catch { return; } if (l.length < 3) return;
-    alike.replaceChildren(h("section", { class: "dv-alike" }, h("h2", {}, "More like this"), h("div", { class: "dv-wides" }, l.map(x => { const b = h("button", { type: "button", class: "wt", onclick: () => open(titlePage(x)), "aria-label": x.name }, h("span", { class: "dv-noart" }, x.name));
-      details(x).then(X => { if (!X.background) return; const i = h("img", { alt: "", src: X.background }); i.onload = () => b.replaceChildren(i, h("i", { class: "oc-s" }), over(X, x.name)); }).catch(() => {}); return b; }))));
+    const l0 = ((state && state.catalogs) || []).filter(c => c.type === M.type && c.browse), g = M.genres.find(g => l0.some(c => c.genres.includes(g))) || "", c = g ? l0.find(c => c.genres.includes(g)) : l0[0]; if (!c) return;
+    let l; try { l = (await ask("catalog", c.key, { genre: g })).filter(x => x.id !== M.id).slice(0, 16); } catch { return; } if (l.length < 3) return;
+    alike.replaceChildren(h("section", { class: "dv-alike" }, h("h2", {}, g ? "More like this" : isShow(M.type) ? "More shows" : "More movies"), strip(l.map(x => { const b = h("button", { type: "button", class: "wt", onclick: () => open(titlePage(x)), "aria-label": x.name }, h("span", { class: "dv-noart" }, x.name));
+      details(x).then(X => { if (!X.background) return; const i = h("img", { alt: "", src: X.background }); i.onload = () => b.replaceChildren(i, h("i", { class: "oc-s" }), over(X, x.name)); }).catch(() => {}); return b; })).el));
   }
   async function enter(){
     try { M = await details(m); } catch (e) { box.replaceChildren(h("p", { class: "dv-note bad" }, e.message), btn("Try again", enter, "sm")); return; }
     page.art = M.background; hero.set(M.background); if (top() === page) tint(M.background); name.replaceChildren(logo(M.logo, M.name)); if (!M.poster && m.poster) M.poster = m.poster;
     if (M.videos.length) { episodes(); head(); if (at) { const v = M.videos.find(x => x.id === at); at = null; if (v) open(episodePage(M, v)); } }
-    else { if (!state) try { await refreshState(ask("state")); } catch {} src = sources(M, null, head); shown1 = !src.has(); src.el.hidden = !shown1; box.replaceChildren(src.el); head(); } more();
+    else { if (!state) try { await refreshState(ask("state")); } catch {} src = sources(M, null, head); shown1 = !src.has(); src.el.hidden = !shown1; box.replaceChildren(src.el); low.replaceChildren(alike); under.replaceChildren(box); head(); } more();
   }
-  return Object.assign(page, { enter, again: () => { if (!M) return; head(); if (M.videos.length) episodes(); else if (src) src.back(); }, head: () => { if (M) { head(); if (M.videos.length) DL.marks(box); } }, leave: () => src && src.end() });
+  return Object.assign(page, { enter, again: () => { if (!M) return; head(); if (M.videos.length) { const v = upNext(), moved = v && v.id !== upId; if (moved) season = null; episodes(moved); } else if (src) src.back(); }, head: () => { if (M) { head(); if (M.videos.length) DL.marks(box); } }, leave: () => src && src.end() });
 }
 function episodePage(M, v){
   const acts = h("div", { class: "dv-acts" }), src = sources(M, v, () => head()), art = M.background || v.thumb;
