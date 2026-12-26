@@ -40,11 +40,11 @@
 .dv-logoart{display:flex;align-items:flex-end}
 .dv-logoart img{width:100%;height:100%;object-fit:contain;object-position:0 100%}
 .dv-name{font:700 clamp(20px,2.2vw,34px)/1.1 var(--f-ui);letter-spacing:-.02em;color:#fff;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.or-cap{display:flex;align-items:flex-start;gap:48px;margin-top:16px;min-height:80px}
+.or-cap{display:flex;flex-direction:column;align-items:flex-start;gap:14px;margin-top:16px;min-height:80px}
 .or-cap>div:first-child{width:min(75ch,100%);flex:0 1 auto}
 .or-cap strong{font:700 18px/1.4 var(--f-ui);white-space:pre-wrap}
 .or-cap p{margin:4px 0 0;font-size:17px;line-height:1.45;color:rgba(255,255,255,.86);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.or-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;flex:none;padding-top:2px}
+.or-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;flex:none;padding-top:2px}
 .dv-arrow{position:absolute;z-index:3;top:4px;bottom:4px;width:calc(var(--gap) - 8px);min-width:36px;padding:0;border:0;border-radius:0;display:grid;place-items:center;background:none;color:var(--fg);cursor:pointer;opacity:0;transition:opacity .15s}
 .dv-arrow[hidden]{display:none}
 .iconbtn.dv-arrow:hover{background:none}
@@ -192,7 +192,7 @@
 @media (max-width:900px){
   .dv-hero{min-height:0}
   .dv-grid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}
-  .or-cap{flex-direction:column;gap:12px}
+  .or-cap{gap:12px}
   .dv-s{gap:12px;padding:12px 4px}
   .or,.or.big{--h:clamp(180px,48vw,300px)}
 }
