@@ -46,7 +46,8 @@ body{font:400 1.5rem/1.35 var(--font);-webkit-font-smoothing:antialiased;user-se
 .pb .pa{position:absolute;right:0;top:0;height:100%;width:auto;-webkit-mask-image:linear-gradient(90deg,transparent,#000 42%);mask-image:linear-gradient(90deg,transparent,#000 42%)}
 .pb.next .pa{opacity:.55}
 .pb b{position:absolute;left:1.1rem;right:1.1rem;top:1rem;font-weight:700;font-size:1.55rem;line-height:1.15;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere;text-shadow:0 0 .8rem rgba(0,0,0,.8)}
-.pb .pl{position:absolute;left:1.1rem;top:1rem;max-width:min(13rem,calc(100% - 2.2rem));height:4rem;object-fit:contain;object-position:0 50%;filter:drop-shadow(0 0 .5rem rgba(0,0,0,.6))}
+.lg{overflow:hidden;position:relative}.lg img,.p .lg img{position:absolute;max-width:none;object-fit:fill}
+.pb .pl{position:absolute;left:1.1rem;top:1rem;filter:drop-shadow(0 0 .5rem rgba(0,0,0,.6))}
 .pb p{position:absolute;left:1.1rem;right:.4rem;bottom:.8rem;font-size:1.25rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 0 .6rem #000}
 .pb.thin b{left:.6rem;right:.4rem;font-size:1.15rem;-webkit-line-clamp:4}.pb.thin p{left:.6rem;font-size:1.1rem}
 .pb.tiny b,.pb.tiny p,.pb.tiny .pl{display:none}
@@ -178,7 +179,7 @@ body{font:400 1.5rem/1.35 var(--font);-webkit-font-smoothing:antialiased;user-se
 .pc .pb:hover::after{content:"";position:absolute;inset:0;border-radius:.6rem;box-shadow:inset 0 0 0 .25rem var(--focus)}
 .tb{position:absolute;right:0;padding:0 var(--gap) .4rem 1.2rem;background:#000;top:-.4rem;display:flex;gap:.4rem;z-index:4}.tb .btn{padding:.3rem 1.2rem;font-size:1.35rem}
 .pc .band .hole{height:min(37vh,34rem);width:auto;aspect-ratio:16/9}.pc .band .nx{display:grid}.pc .band .now p{-webkit-line-clamp:3}.pc .band .side h2{font-size:2.4rem}
-.pc .hole{cursor:pointer}
+.pc .band{cursor:pointer}.pc .band .side{cursor:auto}
 .pc .vod{grid-template-columns:21rem 1fr}.pc .prow{grid-template-columns:repeat(var(--cols,5),1fr)}
 .pc .g:not(.sel):not(.foc):hover,.pc .c:not(.foc):hover,.pc .e:not(.foc):hover,.pc .s:not(.foc):hover,.pc .tab:not(.sel):not(.foc):hover{background:var(--panel2);color:var(--fg)}
 .pc .c.foc,.pc .g.foc{background:var(--sel);color:var(--fg)}
