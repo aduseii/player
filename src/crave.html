@@ -1337,6 +1337,8 @@ html[data-look="tv"] .tab[aria-selected="true"] .count{color:color-mix(in srgb,v
         <div class="swatches" id="bgSw" role="radiogroup" aria-label="Background"></div></div>
       <div class="set"><div class="d"><strong>Controls</strong><span>Below the picture keeps the bar in view and never covers the video. Full screen always uses the fading bar.</span></div>
         <div class="seg" role="radiogroup" aria-label="Controls"><button role="radio" data-ctrl-opt="below">Below the picture</button><button role="radio" data-ctrl-opt="over">Over the picture</button></div></div>
+      <div class="set" id="menuSoundsRow" hidden><div class="d"><strong>Menu sounds</strong><span>A short sound when you move through menus and choose something. Never while a video plays.</span></div>
+        <label class="switch"><input type="checkbox" id="setMenuSounds"><i></i></label></div>
       <div class="set"><div class="d"><strong>Skip interval</strong><span>How far the back and forward buttons jump.</span></div>
         <select id="setSkip"><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">60 seconds</option></select></div>
       <div class="set"><div class="d"><strong>Default speed</strong><span>Speed every new video starts at.</span></div>
@@ -1516,7 +1518,7 @@ const store = {
   get(k, d){ try { const x = localStorage.getItem("crave:" + k); return x == null ? d : JSON.parse(x); } catch { return d; } },
   set(k, val){ try { localStorage.setItem("crave:" + k, JSON.stringify(val)); } catch {} }
 };
-const DEF = { wm:{ pos:"tl", size:12, opacity:100, margin:3, preview:true, last:null }, audio:{ decoder:"auto", surround:false, night:false, dialogue:false }, theme:"dark", ctrlLayout:"below", streamCache:true, skipThumbs:true, skipIntro:true, autoLighter:true, ambient:true, subPos:7, oneLiner:false, shotsMode:false, sidecarSubs:true, saveSubs:true, subLang:"en", shotSubs:true, subStyle:{ color:"#ffffff", edge:"shadow", bg:"none", bgColor:"#000000", bgOpacity:60 }, hdr:"off", subSize:"medium", autoSubs:true, skip:10, speed:1, fmt:"image/png", autoDl:false, resume:true, autoNext:true, stats:true, volume:1, muted:false };
+const DEF = { wm:{ pos:"tl", size:12, opacity:100, margin:3, preview:true, last:null }, audio:{ decoder:"auto", surround:false, night:false, dialogue:false }, theme:"dark", ctrlLayout:"below", streamCache:true, skipThumbs:true, skipIntro:true, menuSounds:true, autoLighter:true, ambient:true, subPos:7, oneLiner:false, shotsMode:false, sidecarSubs:true, saveSubs:true, subLang:"en", shotSubs:true, subStyle:{ color:"#ffffff", edge:"shadow", bg:"none", bgColor:"#000000", bgOpacity:60 }, hdr:"off", subSize:"medium", autoSubs:true, skip:10, speed:1, fmt:"image/png", autoDl:false, resume:true, autoNext:true, stats:true, volume:1, muted:false };
 const S = Object.assign({}, DEF, store.get("settings", {}));
 const saveSettings = () => store.set("settings", S);
 // Appearance: light, dark, or follow Windows. Set before anything draws so there is no flash.
@@ -2741,7 +2743,7 @@ function bindSettings(){
   const sel = (id, key, num) => { const el = $(id); el.value = String(S[key]); el.onchange = () => { S[key] = num ? +el.value : el.value; saveSettings(); renderSkipLabels(); }; };
   const sw = (id, key, after) => { const el = $(id); el.checked = !!S[key]; el.onchange = () => { S[key] = el.checked; saveSettings(); after && after(); }; };
   sel("#setSkip", "skip", true); sel("#setSpeed", "speed", true); sel("#setFmt", "fmt");
-  sw("#setAutoDl", "autoDl"); sw("#setShotSubs", "shotSubs"); sw("#setOneLiner", "oneLiner", () => { renderCues(); renderMenuIfOpen(); }); sw("#setShotsMode", "shotsMode", () => { renderShotsMode(); renderMenuIfOpen(); }); sw("#setAmbient", "ambient", () => ambient()); sw("#setStreamCache", "streamCache"); sw("#setAutoLighter", "autoLighter"); sw("#setSkipThumbs", "skipThumbs"); sw("#setSkipIntro", "skipIntro"); $("#skipIntroRow").hidden = !(N && N.discover); $("#skipThumbsRow").hidden = !(N && N.previewWant); $("#autoLighterRow").hidden = !(N && N.discover); $("#streamCacheRow").hidden = !(N && N.streamOpen); sw("#setSidecar", "sidecarSubs"); sw("#setSaveSubs", "saveSubs"); sw("#setResume", "resume"); sw("#setAutoSubs", "autoSubs"); sw("#setAutoNext", "autoNext"); sw("#setStats", "stats", () => { if (cur && cur.torrent) renderStats(); });
+  sw("#setAutoDl", "autoDl"); sw("#setShotSubs", "shotSubs"); sw("#setOneLiner", "oneLiner", () => { renderCues(); renderMenuIfOpen(); }); sw("#setShotsMode", "shotsMode", () => { renderShotsMode(); renderMenuIfOpen(); }); sw("#setAmbient", "ambient", () => ambient()); sw("#setStreamCache", "streamCache"); sw("#setAutoLighter", "autoLighter"); sw("#setSkipThumbs", "skipThumbs"); sw("#setSkipIntro", "skipIntro"); sw("#setMenuSounds", "menuSounds"); $("#menuSoundsRow").hidden = !window.CraveSounds; $("#skipIntroRow").hidden = !(N && N.discover); $("#skipThumbsRow").hidden = !(N && N.previewWant); $("#autoLighterRow").hidden = !(N && N.discover); $("#streamCacheRow").hidden = !(N && N.streamOpen); sw("#setSidecar", "sidecarSubs"); sw("#setSaveSubs", "saveSubs"); sw("#setResume", "resume"); sw("#setAutoSubs", "autoSubs"); sw("#setAutoNext", "autoNext"); sw("#setStats", "stats", () => { if (cur && cur.torrent) renderStats(); });
 }
 
 /* ---------------- input: link bar, files, drop, paste ---------------- */
@@ -5699,7 +5701,7 @@ function pickThumbFile(){
     return i < 0 ? null : rows.splice(i, 1)[0];
   };
   const groups = [
-    ["general", "General", [[null, ["Updates", "Appearance", "Controls"]], ["Colours", ["Accent colour", "Background"]], ["Performance", ["#gpuRow", "Ambient glow"]]]],
+    ["general", "General", [[null, ["Updates", "Appearance", "Controls", "#menuSoundsRow"]], ["Colours", ["Accent colour", "Background"]], ["Performance", ["#gpuRow", "Ambient glow"]]]],
     ["playback", "Playback", [[null, ["Skip interval", "Default speed", "Resume where", "Play next"]], ["Links and torrents", ["#streamCacheRow", "#skipThumbsRow", "#autoLighterRow", "Show torrent stats"]]]],
     ["subs", "Subtitles", [[null, ["Turn on English", "One-liner"]], ["Look", ["#subStyleCard", "Subtitle font"]], ["Subtitle files", ["#sidecarRow", "#saveSubsRow"]], ["Downloading", ["#subAcctCard"]]]],
     ["shots", "Screenshots and clips", [[null, ["Shots mode", "Screenshot format", "Subtitles in screenshots"]], ["Saving", ["Save shots to a folder", "Save locations"]], ["Logos", ["#logoCard"]]]],
@@ -5732,6 +5734,13 @@ function pickThumbFile(){
   nav.onclick = e => { const b = e.target.closest("button[data-pane]"); if (b) { show(b.dataset.pane); b.blur(); } };
   show(S.setPane || "general");
 })();
+
+/* ---------------- menu sounds ---------------- */
+// sounds.js is only in the desktop app. The player's own buttons stay silent while a video is open; Live TV makes its own (live/).
+if (window.CraveSounds) CraveSounds.pointer(CraveSounds.player({ on: () => S.menuSounds }), {
+  of: e => e.closest && !e.closest("#stage:not(.is-empty)") ? e.closest('button,a[href],select,label.switch,[role="button"],[role="tab"]') : null,
+  back: e => e.classList.contains("dv-back")
+});
 
 /* ---------------- boot ---------------- */
 applyVol(false); bindSettings(); renderSkipLabels(); renderLibCount(); renderRail(); loadShots();
