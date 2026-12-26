@@ -42,6 +42,12 @@ function watch(url, { rate, stats, from = 0, secs, hold = 12 }){
     }, 25);
   });
 }
+// Asks for 600 KB from a different place in the film, over and over, as the thumbnails do.
+function peeks(url, size){
+  const k = { got: 0, none: 0, bad: 0 }; let on = true;
+  (async () => { for (let i = 1; on; i++) { const a = Math.floor((i * 0.37 % 1) * (size - 2) * MB); await new Promise(ok => { const q = http.get(url + "?preview=1", { headers: { Range: `bytes=${a}-${a + 600000}` }, agent: false }, r => { let n = 0; r.on("data", d => { for (let j = 0; j < d.length; j += 997) if (d[j] !== byteAt(a + n + j)) k.bad++; n += d.length; }); r.on("error", () => {}); r.on("close", () => { if (n === 600001) k.got++; else k.none++; ok(); }); }); q.on("error", ok); q.setTimeout(12000, () => q.destroy()); }); await wait(120); } })();
+  return { stop: () => { on = false; return k; } };
+}
 const tests = {
   async "a fast server"(){ const s = await server({ size: 200, rate: 20 }); const c = create({ ua: "x" }), o = await c.open(s.url); const r = await watch(o.url, { stats: () => c.stats(o.id), rate: 5, secs: 8 }); check(this.name, !r.stalls && !r.bad && r.first < 1500, r); return [s, c]; },
   // 10 MB/s is an 80 Mbps 4K disc copy; each connection only gives 3
@@ -53,6 +59,10 @@ const tests = {
   async "a server that allows two connections"(){ const s = await server({ size: 400, rate: 6, act: (k, a, st) => (st.open >= 2 ? { status: 429 } : null) }); const c = create({ ua: "x" }), o = await c.open(s.url); const r = await watch(o.url, { stats: () => c.stats(o.id), rate: 5, secs: 15 }); check(this.name, !r.stalls && !r.bad && s.st.total < 260, { r, st: s.st }); console.log("    ", r, s.st); return [s, c]; },
   // everything stops for 12 seconds; what was read ahead has to cover it
   async "an outage of 12 seconds"(){ const s = await server({ size: 600, rate: 8, act: () => (out() ? { hang: true } : null) }); const t0 = Date.now(), out = () => Date.now() - t0 > 9000 && Date.now() - t0 < 21000; const c = create({ ua: "x" }), o = await c.open(s.url); const r = await watch(o.url, { stats: () => c.stats(o.id), rate: 3, secs: 30 }); check(this.name, !r.stalls && !r.bad, r); console.log("    ", r, s.st); return [s, c]; },
+  // thumbnails are asked for all over the film the whole time: right bytes, one extra connection at most, and the film never notices
+  async "thumbnails while a 4K film plays"(){ const s = await server({ size: 600, rate: 3, lag: 150 }); const c = create({ ua: "x" }), o = await c.open(s.url); c.about(o.id, { secs: 60 }); const p = peeks(o.url, 600); const r = await watch(o.url, { stats: () => c.stats(o.id), rate: 10, secs: 20 }); const k = p.stop(); check(this.name, !r.stalls && !r.bad && r.first < 3500 && k.got > 3 && !k.bad && s.st.most <= 9, { r, k, st: s.st }); console.log("    ", r, k, s.st); return [s, c]; },
+  async "thumbnails and a server that allows two connections"(){ const s = await server({ size: 400, rate: 6, act: (k, a, st) => (st.open >= 2 ? { status: 429 } : null) }); const c = create({ ua: "x" }), o = await c.open(s.url); c.about(o.id, { secs: 80 }); const p = peeks(o.url, 400); const r = await watch(o.url, { stats: () => c.stats(o.id), rate: 5, secs: 15 }); const k = p.stop(); check(this.name, !r.stalls && !r.bad && !k.bad, { r, k, st: s.st }); console.log("    ", r, k, s.st); return [s, c]; },
+  async "thumbnails on a line for one connection"(){ let two = 0; const s = await server({ size: 60, rate: 12, act: (k, a, st) => { if (busy && st.open > 1) two++; return null; } }); let busy = false; const c = create({ ua: "x" }), o = await c.open(s.url); c.about(o.id, { secs: 60, single: true }); const f = watch(o.url, { stats: () => c.stats(o.id), rate: 1, secs: 12 }); await wait(5000); busy = true; const p = peeks(o.url, 60); const r = await f; const k = p.stop(); check(this.name, !r.stalls && !r.bad && !k.bad && k.got > 0 && !two, { r, k, two }); return [s, c]; },
   async "a skip"(){ const s = await server({ size: 600, rate: 8, lag: 120 }); const c = create({ ua: "x" }), o = await c.open(s.url); await watch(o.url, { stats: () => c.stats(o.id), rate: 5, secs: 3 }); const r = await watch(o.url, { stats: () => c.stats(o.id), rate: 5, from: 400 * MB, secs: 6 }); check(this.name, !r.stalls && !r.bad && r.first < 1500, r); console.log("    ", r); return [s, c]; }
 };
 (async () => {

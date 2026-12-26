@@ -5,7 +5,8 @@
 //  - remembers where the link redirects to, so seeks skip the slow "resolve the link" step,
 //  - drops a connection that goes silent or crawls and asks again on a new one, before the picture runs dry,
 //  - uses more connections when the film needs it, and fewer when the server turns them away,
-//  - serves the picture, Crave's sound decoder, subtitles and clip export from one download.
+//  - serves the picture, Crave's sound decoder, subtitles and clip export from one download,
+//  - reads the few pieces a skip thumbnail needs (?preview=1) on the side, and only while the picture has plenty in hand.
 "use strict";
 const http = require("http"), os = require("os"), path = require("path");
 
@@ -15,6 +16,7 @@ const RUN = 4;                    // pieces per request
 const WORKERS = 4, MOST = 8;      // parallel connections: to begin with, and when that isn't keeping up
 const BACK = 128;                 // pieces kept behind the picture, for skipping back
 const SOON = 24;                  // pieces this close to the picture are in a hurry
+const PEEK = 1 << 18, PEEKS = 192;   // thumbnails read 256 KB pieces and keep the last 48 MB of them, apart from the film's own
 const GIVE_UP = 90000;            // how long an outage may last before the player is told
 // Pieces read ahead of the picture (128 MB to 768 MB, by how much memory the PC has to spare). An 80 Mbps film uses 10 MB a second.
 const aheadFor = () => Math.round(Math.min(768, Math.max(128, Math.min(os.totalmem() * .06, os.freemem() * .25) / CHUNK)) / BLOCK) * BLOCK;
@@ -23,7 +25,7 @@ class Stream {
   constructor(id, url, ua, headers = {}){
     Object.assign(this, { id, url, ua, headers, final: null, size: 0, type: "application/octet-stream", n: 0, have: null,
       inflight: new Map(), waiters: new Map(), readers: new Set(), workers: 0, errors: 0, dead: false, focus: 0, blocks: new Map(), initial: new AbortController(),
-      ahead: aheadFor(), limit: WORKERS, ceiling: MOST, lags: [], speeds: [], trouble: new Map(), part: new Map(), lost: 0, okAt: Date.now(), grewAt: 0, turnedAway: 0, meter: [], timer: null });
+      ahead: aheadFor(), limit: WORKERS, ceiling: MOST, lags: [], speeds: [], peeks: new Map(), peeking: null, peekLine: Promise.resolve(), secs: 0, single: false, trouble: new Map(), part: new Map(), lost: 0, okAt: Date.now(), grewAt: 0, turnedAway: 0, meter: [], timer: null });
     this.ready = this.init();
   }
   async init(){
@@ -122,6 +124,7 @@ class Stream {
     return new Promise((ok, fail) => {
       const list = this.waiters.get(c) || [];
       list.push({ ok, fail, reader });
+      if (reader.playback && this.peeking) this.peeking.abort();
       this.waiters.set(c, list);
       this.pump();
     });
@@ -230,8 +233,51 @@ class Stream {
     }
   }
 
+  /* ---------- thumbnails ---------- */
+  // Only with 12 seconds of film in hand, and never when the server has turned a connection away. A line that allows one
+  // connection has to have nothing else open.
+  calm(){
+    if (this.dead || !this.have || this.turnedAway || (this.single && this.workers)) return false;
+    for (const w of this.waiters.values()) if (w.some(x => x.reader.playback)) return false;
+    return this.inHand() >= Math.min(this.secs ? Math.ceil(this.size / this.secs * 12 / CHUNK) : 32, this.ahead - RUN, this.n - this.focus);
+  }
+  // The bytes from pos to the end of its 256 KB piece. run: how many pieces in a row this reader has asked for.
+  async peek(pos, run, gone){
+    const k = Math.floor(pos / PEEK), at = pos - k * PEEK;
+    const here = () => {
+      if (this.have[Math.floor(pos / CHUNK)]) return this.readAt(pos, Math.min(PEEK - at, this.size - pos));
+      const b = this.peeks.get(k); if (!b) return null;
+      this.peeks.delete(k); this.peeks.set(k, b); return b.subarray(at);
+    };
+    const now = here(); if (now) return now;
+    const mine = this.peekLine.then(async () => {   // one at a time
+      for (let tries = 0; tries < 3;) {
+        if (gone() || this.dead) return null;
+        const got = here(); if (got) return got;
+        if (this.turnedAway) return null;
+        if (!this.calm()) { await new Promise(r => setTimeout(r, 60)); continue; }
+        tries++;
+        const ctl = this.peeking = new AbortController(), from = Date.now(), timer = setInterval(() => { if (gone() || Date.now() - from > 8000) ctl.abort(); }, 40);
+        let end = k; while (end - k < Math.min(8, 2 ** run) && end * PEEK < this.size && !this.peeks.has(end)) end++;
+        try {
+          const a = k * PEEK, b = Math.min(this.size, end * PEEK), r = await this.req(this.final || this.url, a, b - 1, ctl.signal), range = this.range(r);
+          if (!range || range.start !== a || range.end !== b - 1) { await r.body?.cancel(); if (r.status >= 400 && r.status !== 408) this.turnedAway = Date.now(); return null; }
+          let buf = [], n = 0, i = k;
+          for await (const part of r.body) {
+            buf.push(part); n += part.length;
+            while (n >= PEEK || (n && a + (i - k) * PEEK + n >= b)) { const all = Buffer.concat(buf); this.peeks.set(i++, Buffer.from(all.subarray(0, PEEK))); buf = all.length > PEEK ? [all.subarray(PEEK)] : []; n = Math.max(0, all.length - PEEK); }
+          }
+          while (this.peeks.size > PEEKS) this.peeks.delete(this.peeks.keys().next().value);
+        } catch {} finally { clearInterval(timer); if (this.peeking === ctl) this.peeking = null; }
+      }
+      return here();
+    });
+    this.peekLine = mine.catch(() => {});
+    return mine;
+  }
+
   close(){
-    this.dead = true; clearInterval(this.timer);
+    this.dead = true; if (this.peeking) this.peeking.abort(); this.peeks.clear(); clearInterval(this.timer);
     this.initial.abort();
     for (const run of this.inflight.values()) run.ctl.abort();
     for (const [, list] of this.waiters) list.forEach(f => f.fail(new Error("closed"))); this.waiters.clear();
@@ -256,6 +302,16 @@ function create({ ua }){
     res.writeHead(rg ? 206 : 200, Object.assign({ "Content-Type": st.type, "Content-Length": end - start + 1, "Accept-Ranges": "bytes", "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" },
       rg ? { "Content-Range": `bytes ${start}-${end}/${st.size}` } : {}));
     if (req.method === "HEAD") { res.end(); return; }
+    if (/[?&]preview=1$/.test(req.url || "")) {
+      let p = start, run = 0, closed = false; res.once("close", () => { closed = true; });
+      while (p <= end && !closed) {
+        const buf = await st.peek(p, run++, () => closed).catch(() => null); if (!buf || !buf.length || closed) break;
+        const part = buf.subarray(0, end + 1 - p); p += part.length;
+        if (!res.write(part)) await new Promise(ok => { const done = () => { res.off("drain", done); res.off("close", done); ok(); }; if (closed) return ok(); res.once("drain", done); res.once("close", done); });
+      }
+      if (p > end) res.end(); else res.destroy();
+      return;
+    }
     const reader = { chunk: Math.floor(start / CHUNK), playback: (req.url || "").endsWith("?playback=1") };
     st.readers.add(reader);
     let closed = false;
@@ -293,6 +349,8 @@ function create({ ua }){
     },
     close(id){ const s = streams.get(id); if (s) { s.close(); streams.delete(id); } },
     closeAll(except){ for (const [id, s] of streams) if (id !== except) { s.close(); streams.delete(id); } },
+    // What the thumbnails need to know to stay out of the way: how long the film is, and whether the line allows one connection.
+    about(id, { secs, single }){ const s = streams.get(id); if (s) { s.secs = secs || 0; s.single = !!single; } },
     stats(id){ const s = streams.get(id); return s ? s.stats() : null; },
     shutdown(){ for (const s of streams.values()) s.close(); streams.clear(); server.close(); server.closeAllConnections(); }
   };

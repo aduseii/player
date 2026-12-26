@@ -42,6 +42,7 @@
     "files": [
       "main.js",
       "streamcache.js",
+      "previews.js",
       "livetv.js",
       "addons.js",
       "streams.js",

@@ -424,6 +424,18 @@ ipcMain.handle("stream-open", async (_e, url, headers) => { try { const c = stre
 ipcMain.handle("stream-close-all", () => { if (scache) scache.closeAll(); });
 ipcMain.handle("stream-stats", (_e, id) => scache ? scache.stats(id) : null);
 const netIn = input => /^https?:/i.test(String(input || "")) ? ["-user_agent", NET_UA, "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_on_network_error", "1", "-reconnect_on_http_error", "5xx", "-reconnect_delay_max", "8", "-rw_timeout", "30000000"] : [];
+/* ---------- thumbnails on the timeline ---------- */
+let previews = null;
+const stills = () => previews || (previews = require("./previews").create({ ffmpeg: ffmpegPath, send: m => { if (win && !win.isDestroyed()) win.webContents.send("preview", m); } }));
+// Links are read through the stream cache's side door, which waits whenever the picture needs the connection.
+ipcMain.handle("preview-want", (_e, o, wants) => {
+  if (!o || !Array.isArray(wants)) return false;
+  let input = String(o.input || "");
+  if (o.stream) { if (!scache || !scache.stats(o.stream) || !/^http:\/\/127\.0\.0\.1:\d+\/s\//.test(input)) return false; scache.about(o.stream, { secs: +o.secs, single: !!o.single }); input = input.split("?")[0] + "?preview=1"; }
+  else if (!path.isAbsolute(input) || !fs.existsSync(input)) return false;
+  stills().want({ id: String(o.id), input, hdr: !!o.hdr }, wants.map(w => ({ t: +w.t, exact: !!w.exact, spare: !!w.spare }))); return true;
+});
+ipcMain.handle("preview-stop", () => { if (previews) previews.stop(); });
 /* ---------- crash log: %APPDATA%/Crave/crash-log.txt ---------- */
 function crashLog(msg){
   try {
@@ -1151,6 +1163,7 @@ app.whenReady().then(initUpdater);
 /* ---------- shutdown ---------- */
 app.on("window-all-closed", () => app.quit());
 app.on("will-quit", () => {
+  try { if (previews) previews.stop(); } catch {}
   try { if (scache) scache.shutdown(); } catch {}
   try { if (liveMod) liveMod.stop(); } catch {}
   try { if (tvShots) tvShots.stop(); } catch {}
