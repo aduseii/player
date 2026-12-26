@@ -2638,7 +2638,7 @@ async function liveShot(c, name){
 }
 if (N && N.live) {
   window.CraveHost = {
-    attach: h => { liveHooks = h; }, awake: on => N.keepAwake(on), full: liveFull, shot: liveShot,
+    attach: h => { liveHooks = h; }, yours: () => (titleHooks ? titleHooks.yours() : []), open: key => titleHooks.openYours(key), awake: on => N.keepAwake(on), full: liveFull, shot: liveShot,
     // films and episodes play in Crave's own player, with the following episodes in Up next
     film: items => { const l = items.map(x => ({ ...detect(x.url), name: x.name, nameFromUser: true })); queue.splice(0, queue.length, ...l.slice(1)); switchView("board"); play(l[0]); renderRail(); }
   };

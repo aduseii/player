@@ -1,0 +1,38 @@
+/* Movies & shows (discover.js). Colours and fonts come from the variables in style.css. */
+.disc{display:grid;grid-template-rows:13.4rem 1fr;gap:1rem;min-height:0;min-width:0}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3rem;align-items:start;position:relative}
+.hero h2{font:700 3rem/1.1 var(--font);letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-bottom:.2rem}
+.hero .meta{color:var(--muted);font-weight:600;font-size:1.35rem;margin:.4rem 0 .7rem;min-height:1.8rem}
+.hero p{max-width:54rem;font-size:1.4rem;line-height:1.4;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.hero .btns{margin-top:.2rem;flex-wrap:nowrap}
+.hart{position:absolute;right:0;top:0;width:64rem;height:36rem;z-index:-1;background-size:cover;background-position:center top;opacity:0;transition:opacity .3s;-webkit-mask-image:linear-gradient(90deg,transparent,#000 60%),linear-gradient(#000 30%,transparent 95%);-webkit-mask-composite:source-in;mask-composite:intersect}
+.hart.on{opacity:.38}
+.over .hart{z-index:0}.over>:not(.hart){position:relative}
+.drow{height:27rem}
+.drow h3{font:700 1.65rem/1 var(--font);height:2.6rem;padding-left:.5rem}
+.strip{position:relative;height:24.4rem}
+.sin{position:absolute;inset:0;transition:transform .14s ease-out;will-change:transform}
+.sin>.p{position:absolute;top:0;width:13.2rem}
+.snote{position:absolute;left:.5rem;top:1rem;color:var(--muted);font-weight:600}
+.t{position:relative}
+.p.t .tn{margin-top:.6rem;font-size:1.25rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.p.t.foc .tn{color:var(--focus,var(--honey))}
+.p.t.wide img{object-fit:contain}
+.p.t .bar{position:absolute;left:1.2rem;right:1.2rem;top:17.6rem;margin:0;background:rgba(0,0,0,.6)}
+.p .art.all{color:var(--fg);font-size:1.5rem}
+.pagetitle{font:700 2.6rem/1.1 var(--font);letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.over .hint{margin-top:1rem;flex:none}
+.over.show .plot{-webkit-line-clamp:3}
+.e.later{opacity:.55}.e.later.foc{opacity:1}
+.over.src{grid-template-columns:27rem 1fr;gap:3rem;padding:3.4rem 4rem 2.2rem}
+.src h1{font-size:2.8rem;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.src .state{font-weight:600}
+.src .notes{color:var(--muted);font-size:1.3rem;margin-top:.8rem}.src .notes p{margin-bottom:.7rem;overflow-wrap:anywhere}
+.sr{height:6.4rem;display:grid;grid-template-columns:6.6rem minmax(0,1fr) auto;gap:1.4rem;align-items:center;padding:0 1.6rem;border-radius:.9rem;cursor:pointer}
+.sr>b{font:700 1.7rem/1 var(--font)}
+.sr .tag{color:var(--muted);font-size:1.15rem;font-weight:600;text-align:right;line-height:1.3}
+.sr .cp{font-size:1.15rem}
+.sr.foc{background:var(--focus,var(--honey));color:var(--focus-ink,var(--honey-ink))}.sr.foc .cp,.sr.foc .tag{color:inherit}
+.set.vlist .s{height:5.4rem}.set.long{max-width:none}
+.s em{font-style:normal;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:2rem}
+.logo.face{background:none;padding:0}.logo.face img{height:100%;border-radius:.3rem}
