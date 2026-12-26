@@ -46,7 +46,7 @@ function openArgs(argv){
 }
 function sendOpen(items){
   if (!items.length) return;
-  if (win && !win.webContents.isLoading()) win.webContents.send("open", items);
+  if (win && !locked() && !win.webContents.isLoading()) win.webContents.send("open", items);
   else pendingOpen.push(...items);
 }
 
@@ -99,9 +99,10 @@ function start(){
   // Serve the player from inside the app: app://crave/...
   protocol.handle("app", req => {
     const u = new URL(req.url);
-    if (u.pathname === "/proxy" || u.pathname.startsWith("/live-api/")) return liveTV().handle(req);
     let rel = decodeURIComponent(u.pathname);
     if (rel === "/" || rel === "") rel = "/index.html";
+    if (locked()) { if (rel === "/index.html") rel = "/lock.html"; else if (!rel.startsWith("/vendor/fonts/")) return new Response("Locked", { status: 403 }); }
+    else if (rel === "/proxy" || rel.startsWith("/live-api/")) return liveTV().handle(req);
     const file = path.normalize(path.join(APP_DIR, rel));
     if (!file.startsWith(APP_DIR)) return new Response("Not found", { status: 404 });
     return net.fetch(pathToFileURL(file).toString());
@@ -139,7 +140,7 @@ function createWindow(){
     }
   });
   win.once("ready-to-show", () => win.show());
-  win.webContents.on("did-finish-load", () => { if (tvShots) tvShots.start(); if (pendingOpen.length) { win.webContents.send("open", pendingOpen); pendingOpen = []; } });
+  win.webContents.on("did-finish-load", () => { if (locked()) return; if (tvShots) tvShots.start(); if (pendingOpen.length) { win.webContents.send("open", pendingOpen); pendingOpen = []; } });
   // if the page crashes (often the graphics driver), log why and bring the window back instead of leaving it blank
   const contentsId = win.webContents.id;
   win.webContents.once("destroyed", () => stopPlaybackFallback(contentsId));
@@ -670,7 +671,7 @@ const dlApi = {
   show: id => { const p = downloads().path(id); if (p && fs.existsSync(p)) shell.showItemInFolder(p); }
 };
 ipcMain.handle("downloads", async (_e, name, ...args) => { if (!Object.hasOwn(dlApi, name)) return { error: "Unknown request." }; try { return { ok: await dlApi[name](...args) }; } catch (e) { return { error: e.say || "Something went wrong. Try again." }; } });
-app.whenReady().then(() => setTimeout(() => downloads().start(), 5000));   // carry on with what was not finished
+app.whenReady().then(() => setTimeout(() => { if (!locked()) downloads().start(); }, 5000));   // carry on with what was not finished
 
 /* ---------- live TV (livetv.js does the work; the screens are app/live/) ---------- */
 let liveMod = null;
@@ -1158,7 +1159,22 @@ ipcMain.handle("logos-add", (_e, { name, png, w, h }) => {
 ipcMain.handle("logos-rename", (_e, { id, name }) => { const list = readLogos(); const l = list.find(x => x.id === id); if (l) { l.name = String(name || l.name).slice(0, 60); writeLogos(list); } return true; });
 ipcMain.handle("logos-remove", (_e, id) => { writeLogos(readLogos().filter(x => x.id !== id)); try { fs.unlinkSync(logoPath(id)); } catch {} return true; });
 
-/* ---------- self-updating from GitHub Releases ---------- */
+/* ---------- who may use this copy ---------- */
+// Only real installs ask for a code, so working on Crave with npm start needs none. CRAVE_PC points a dev build at a test site.
+let accessMod = null;
+function access(){
+  return accessMod || (accessMod = require("./access").create({
+    file: path.join(app.getPath("userData"), "access.dat"),
+    seal: s => safeStorage.isEncryptionAvailable() ? Buffer.concat([Buffer.from("E"), safeStorage.encryptString(s)]) : Buffer.from("P" + s),
+    unseal: b => b[0] === 69 ? safeStorage.decryptString(b.subarray(1)) : b.subarray(1).toString("utf8")
+  }));
+}
+function locked(){ return (app.isPackaged || !!process.env.CRAVE_PC) && !access().open(); }
+ipcMain.handle("enter-code", async (_e, code) => { const r = await access().enter(code); if (r.ok) { checkUpdates(); downloads().start(); } return r; });
+// Asked shortly after opening. Someone removed while watching is not cut off; the lock shows the next time Crave opens.
+app.whenReady().then(() => setTimeout(async () => { if (!locked() && accessMod && await access().check() && win && !win.isDestroyed()) win.webContents.reload(); }, 1500));
+
+/* ---------- self-updating, from the private releases through Crave's own site ---------- */
 const pkg = require("./package.json");
 const PORTABLE = !!process.env.PORTABLE_EXECUTABLE_DIR;
 let updState = { state: "idle", current: app.getVersion() };
@@ -1178,18 +1194,22 @@ function initUpdater(){
   autoUpdater.logger = null;
   autoUpdater.on("checking-for-update", () => setUpd({ state: "checking" }));
   autoUpdater.on("update-not-available", () => setUpd({ state: "current", checkedAt: Date.now() }));
-  autoUpdater.on("update-available", info => setUpd({ state: PORTABLE ? "manual" : "downloading", version: info.version, percent: 0, url: pkg.craveReleasesUrl || null }));
+  autoUpdater.on("update-available", info => setUpd({ state: PORTABLE ? "manual" : "downloading", version: info.version, percent: 0, url: access().site }));
   autoUpdater.on("download-progress", p => setUpd({ state: "downloading", percent: Math.round(p.percent) }));
   autoUpdater.on("update-downloaded", info => setUpd({ state: "ready", version: info.version }));
   autoUpdater.on("error", err => setUpd({ state: "error", error: String(err && err.message || err).split("\n")[0].slice(0, 200) }));
-  const check = () => autoUpdater.checkForUpdates().catch(() => {});
-  setTimeout(check, 5000);
-  setInterval(check, 6 * 60 * 60 * 1000);
+  setTimeout(checkUpdates, 5000);
+  setInterval(checkUpdates, 6 * 60 * 60 * 1000);
+}
+async function checkUpdates(){
+  if (!autoUpdater || locked()) return;
+  autoUpdater.requestHeaders = access().headers();   // the updater drops this when the site sends it on to the file itself
+  await autoUpdater.checkForUpdates().catch(() => {});
 }
 ipcMain.handle("update-state", () => updState);
 ipcMain.handle("update-check", async () => {
   if (!autoUpdater) return setUpd({ state: "unavailable" });
-  try { await autoUpdater.checkForUpdates(); } catch (e) { setUpd({ state: "error", error: String(e.message || e).slice(0, 200) }); }
+  await checkUpdates();
 });
 ipcMain.handle("update-install", async () => { if (!autoUpdater || updState.state !== "ready") return; if (liveMod) await liveMod.shutdown(); setImmediate(() => autoUpdater.quitAndInstall(true, true)); });
 ipcMain.handle("open-external", (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });

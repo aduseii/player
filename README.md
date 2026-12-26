@@ -4,7 +4,7 @@ Crave is a video player for links, HLS/DASH streams, torrents and files on your 
 
 ## How updates work
 
-Every time files change in this repository, GitHub builds the Windows installer (the **Build and release Crave** workflow under the **Actions** tab) and publishes it on the **Releases** page. Installed copies of Crave check that page on launch and every six hours, download the new version quietly, and show **"Crave x.y.z is ready · Restart now"**. If you pick Later, the update installs the next time Crave closes.
+Every time files change in this repository, GitHub builds the Windows installer (the **Build and release Crave** workflow under the **Actions** tab) and publishes it on the **Releases** page. Installed copies of Crave look for a new version on launch and every six hours, download it quietly, and show **"Crave x.y.z is ready · Restart now"**. They ask `crave-live-tv.vercel.app/pc`, which checks the person's code and passes them on to the release, so this repository can be private. If you pick Later, the update installs the next time Crave closes.
 
 A build only publishes when `"version"` in `package.json` is higher than the last release. Each change should raise it: `1.1.0` → `1.1.1` for fixes, `1.2.0` for new features.
 
@@ -32,6 +32,7 @@ You need [Node.js](https://nodejs.org) 20 or newer.
 - `livetv.js` is the live TV engine: one connection to the provider, playback, and recording. `scripts/test-live.js` checks it, and the release build runs that before publishing.
 - `addons.js` is the engine for Movies & shows: it speaks the Stremio add-on protocol to the add-ons you add, and lists the files in your own Real-Debrid or TorBox account. `streams.js` reads, merges, filters and sorts what they find. `src/discover.js` and `src/discover.css` are the screens. `scripts/test-addons.js` checks the engine against pretend add-ons (`scripts/mock-addons.js`), and the release build runs it.
 - `tvshots.js` collects screenshots taken on the Fire TV over the home network while Crave is open. The TV's half is `Shots.java` in aduseii/crave-live-tv; `player/test/shots.js` there checks both together.
+- `access.js` and `src/lock.html` ask for a personal code the first time an installed copy opens. Who has a code is decided in aduseii/crave-live-tv (`web/person.js`). Someone removed there is locked out the next time their copy opens with internet; a site that is down locks nobody out. `npm start` asks for no code.
 - `live/` holds the Live TV screens, built from `player/` in aduseii/crave-live-tv. Change them there, then copy the build here.
 - `preload.js` is the small bridge the page uses to reach those (`window.craveNative`).
 - `build/icon.ico` and `build/icon.png` are the app icon; replace both to change it.

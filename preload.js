@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld("craveNative", {
   onSaved: cb => ipcRenderer.on("saved", (_e, p) => cb(p)),
   updateState: () => ipcRenderer.invoke("update-state"),
   checkForUpdates: () => ipcRenderer.invoke("update-check"),
+  enterCode: code => ipcRenderer.invoke("enter-code", code),
   installUpdate: () => ipcRenderer.invoke("update-install"),
   openExternal: url => ipcRenderer.invoke("open-external", url),
   onUpdate: cb => ipcRenderer.on("update", (_e, s) => cb(s)),

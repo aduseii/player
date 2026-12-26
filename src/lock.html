@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Crave</title>
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#0a0b0d;color:#fff;font:16px/1.5 "Albert Sans","Segoe UI",sans-serif}
+form{width:100%;max-width:340px}h1{margin:0 0 6px;font-weight:700;font-size:32px;line-height:1.2}p{margin:0 0 20px;color:#b9bdc4}
+label{display:block;margin-bottom:6px}input,button{width:100%;height:46px;border-radius:8px;font:inherit}
+input{padding:0 14px;border:1px solid #383c43;background:#191b1f;color:inherit}
+button{margin-top:12px;border:0;background:#fff;color:#0a0b0d;font-weight:600;cursor:pointer}button:disabled{opacity:.6}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}#bad{margin:12px 0 0;min-height:24px;color:#ff8078}
+</style>
+</head>
+<body>
+<form id="ask">
+  <h1>Crave</h1><p>This player is private. You only need your code once.</p>
+  <label for="code">Your code</label><input id="code" autocomplete="off" spellcheck="false" autofocus>
+  <button id="go">Open Crave</button><p id="bad" role="alert"></p>
+</form>
+<script>
+const $ = i => document.getElementById(i);
+$("ask").onsubmit = async e => {
+  e.preventDefault(); if (!$("code").value.trim()) return $("code").focus();
+  $("go").disabled = true; $("bad").textContent = "";
+  const r = await window.craveNative.enterCode($("code").value);
+  if (r.ok) return location.reload();
+  $("go").disabled = false; $("bad").textContent = r.error; $("code").select();
+};
+</script>
+</body>
+</html>
