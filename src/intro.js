@@ -3,7 +3,7 @@ window.CraveIntro = (() => {
   const H = window.CraveSkimHost, T = window.CraveIntros; if (!H || !T) return null;
   const { v, S, playhead, seekTo, poke } = H, stage = document.getElementById("stage");
   const b = document.createElement("button"); b.type = "button"; b.className = "introbtn"; b.hidden = true; b.title = "Skip intro (I)";
-  b.innerHTML = '<i></i><span>Skip intro</span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg>'; stage.append(b);
+  b.innerHTML = '<span>Skip intro</span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg>'; stage.append(b);
   const fill = b.firstChild; let me = null, dur = 0, probe = null, list = null, x = null;
   function look(){
     const cur = H.cur, id = cur && cur.title && T.episodeOf(cur.title.video);
