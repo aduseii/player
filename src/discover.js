@@ -27,10 +27,11 @@ function pic(src, name, cls){ const box = h("span", { class: `dv-pic ${cls || ""
 /* ---------------- artwork: logos and the page colour ---------------- */
 // a small copy of a picture to read its pixels from; null when it can't be read
 const readable = new Map();
+// images.metahub.space only points on to live.metahub.space, and a browser may not read a picture through that detour.
 function pixels(src, w, h1){
   const key = src + w; if (readable.has(key)) return readable.get(key);
   const p = new Promise(ok => { const i = new Image(); i.crossOrigin = "anonymous"; i.onerror = () => ok(null);
-    i.onload = () => { try { const c = document.createElement("canvas"); c.width = w; c.height = h1; const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(i, 0, 0, w, h1); const d = x.getImageData(0, 0, w, h1).data; d.shape = i.naturalWidth / i.naturalHeight; ok(d); } catch { ok(null); } }; i.src = src; });
+    i.onload = () => { try { const c = document.createElement("canvas"); c.width = w; c.height = h1; const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(i, 0, 0, w, h1); const d = x.getImageData(0, 0, w, h1).data; d.shape = i.naturalWidth / i.naturalHeight; ok(d); } catch { ok(null); } }; i.src = src.replace("//images.metahub.space/", "//live.metahub.space/"); });
   readable.set(key, p); return p;
 }
 // Pictures with their own title painted in, where the logo would say it twice.
@@ -50,13 +51,20 @@ function logo(src, name){
 }
 // The page behind Home and a title takes the colour of its picture.
 let tintNow = "";
-async function tint(src){
+async function tint(src, full){ // full: a title page, where the page goes on below the picture and stays in colour
   tintNow = src || ""; const st = document.documentElement.style; if (!src) { st.removeProperty("--c1"); st.removeProperty("--c2"); return; }
   const d = await pixels(src, 32, 18); if (tintNow !== src || !d) return;
   let R = 0, G = 0, B = 0, W = 0; for (let k = 0; k < d.length; k += 4) { const a = Math.max(d[k], d[k + 1], d[k + 2]), z = Math.min(d[k], d[k + 1], d[k + 2]), w = .05 + (a ? (a - z) / a : 0) * (a / 255); R += d[k] * w; G += d[k + 1] * w; B += d[k + 2] * w; W += w; }
   R /= W * 255; G /= W * 255; B /= W * 255; const a = Math.max(R, G, B), z = Math.min(R, G, B), m = a - z; let u = 0; if (m) u = a === R ? ((G - B) / m) % 6 : a === G ? (B - R) / m + 2 : (R - G) / m + 4;
-  const hue = Math.round((u * 60 + 360) % 360), sat = Math.round(Math.min(.5, m / (1 - Math.abs(a + z - 1) || 1)) * 100);
-  st.setProperty("--c1", `hsl(${hue} ${sat}% 23%)`); st.setProperty("--c2", `hsl(${hue} ${Math.round(sat * .7)}% 4%)`);
+  const hue = Math.round((u * 60 + 360) % 360), sat = Math.round(Math.min(.5, (full ? 2 : 1) * m / (1 - Math.abs(a + z - 1) || 1)) * 100);
+  st.setProperty("--c1", `hsl(${hue} ${sat}% ${full ? 26 : 23}%)`); st.setProperty("--c2", full ? `hsl(${hue} ${sat}% 11%)` : `hsl(${hue} ${Math.round(sat * .7)}% 4%)`);
+}
+// How much shade white words need on a picture that fills the window, so a dark one is not made darker still: --sl for the left
+// side, --sb for the bottom.
+async function shade(el, src){
+  const d = await pixels(src, 32, 18); if (!d) return;
+  const need = (x1, y0, y1) => { const l = []; for (let y = y0; y < y1; y++) for (let x = 0; x < x1; x++) { const k = (y * 32 + x) * 4; l.push(.3 * d[k] + .59 * d[k + 1] + .11 * d[k + 2]); } l.sort((a, b) => a - b); return Math.max(.2, 1 - 68 / Math.max(1, l[Math.floor(l.length * .95)])).toFixed(2); };
+  el.style.setProperty("--sl", need(16, 0, 11)); el.style.setProperty("--sb", need(32, 11, 18));
 }
 const known = new Map();
 function details(m){ const k = m.type + m.id; if (!known.has(k)) { const p = ask("meta", m.type, m.id); known.set(k, p); p.catch(() => known.delete(k)); } return known.get(k); }
@@ -126,7 +134,7 @@ function resumeList(type){
 /* ---------------- pages: a stack with Back, each remembering how far down it was ---------------- */
 let state = null, stack = [], mode = C.store.get("dvmode", "series"); if (mode === "all") mode = "series";
 const top = () => stack[stack.length - 1];
-function draw(){ const p = top(); root.replaceChildren(p.el); C.mark(p.kind || mode); tint(p.art || ""); scrollTo(0, p.y || 0); }
+function draw(){ const p = top(); root.replaceChildren(p.el); C.mark(p.kind || mode); tint(p.art || "", p.full); scrollTo(0, p.y || 0); }
 function open(p){ if (top()) top().y = scrollY; stack.push(p); draw(); if (p.enter) p.enter(); }
 function back(){ if (stack.length < 2) return; const p = stack.pop(); if (p.leave) p.leave(); draw(); if (p.home) { C.goHome(); return; } if (top().again) top().again(); }
 const backBtn = () => h("button", { type: "button", class: "dv-back", onclick: back }, icon(I.back), "Back");
@@ -275,7 +283,7 @@ const short = t => { const s = String(t || "").replace(/&amp;/g, "&"); if (s.len
 // The picture fills the window, whole; the words lie on its left and `low` is the strip along the bottom of the first screen
 function heroOf(info, low){
   const art = h("div", { class: "dv-art" }), el = h("div", { class: `dv-hero${low ? "" : " low"}` }, art, h("div", { class: "dv-info" }, backBtn(), info), low || null);
-  return { el, set: src => { if (!src) { el.classList.add("low"); return; } const i = h("img", { alt: "" }); i.onload = () => i.classList.add("ok"); i.onerror = () => { i.remove(); el.classList.add("low"); }; i.src = src; art.replaceChildren(i); } };
+  return { el, set: src => { if (!src) { el.classList.add("low"); return; } const i = h("img", { alt: "" }); i.onload = () => i.classList.add("ok"); i.onerror = () => { i.remove(); el.classList.add("low"); }; i.src = src; art.replaceChildren(i); shade(art, src); } };
 }
 // cards side by side, with an arrow at each end while there is more
 function strip(cells){
@@ -286,7 +294,7 @@ function strip(cells){
 }
 function titlePage(m, at){
   const name = h("div", { class: "dv-title" }), words = h("div", { class: "dv-words" }), acts = h("div", { class: "dv-acts" }), box = h("div", { class: "dv-below" }, loading("Loading…")), alike = h("div", { class: "dv-below" }), low = h("div", { class: "dv-low" }, box), hero = heroOf([name, words, acts], low), under = h("div", { class: "dv-under" }, alike);
-  let M = null, season = null, src = null, shown1 = false, eps = null, epsOf = null, upId = ""; const page = { kind: m.type === "movie" ? "movie" : "series", el: h("div", { class: "dv dv-tp" }, hero.el, under) };
+  let M = null, season = null, src = null, shown1 = false, eps = null, epsOf = null, upId = ""; const page = { full: true, kind: m.type === "movie" ? "movie" : "series", el: h("div", { class: "dv dv-tp" }, hero.el, under) };
   name.append(logo("", m.name));
   function head(){
     if (!M) return; words.replaceChildren(facts(M), M.about ? h("p", { class: "dv-about" }, short(M.about)) : "", M.cast.length ? h("p", { class: "dv-cast" }, "With " + M.cast.slice(0, 3).join(", ")) : "");
@@ -324,7 +332,7 @@ function titlePage(m, at){
   }
   async function enter(){
     try { M = await details(m); } catch (e) { box.replaceChildren(h("p", { class: "dv-note bad" }, e.message), btn("Try again", enter, "sm")); return; }
-    page.art = M.background; hero.set(M.background); if (top() === page) tint(M.background); name.replaceChildren(logo(M.logo, M.name)); if (!M.poster && m.poster) M.poster = m.poster;
+    page.art = M.background; hero.set(M.background); if (top() === page) tint(M.background, true); name.replaceChildren(logo(M.logo, M.name)); if (!M.poster && m.poster) M.poster = m.poster;
     if (M.videos.length) { episodes(); head(); if (at) { const v = M.videos.find(x => x.id === at); at = null; if (v) open(episodePage(M, v)); } }
     else { if (!state) try { await refreshState(ask("state")); } catch {} src = sources(M, null, head); shown1 = !src.has(); src.el.hidden = !shown1; box.replaceChildren(src.el); low.replaceChildren(alike); under.replaceChildren(box); head(); } more();
   }
@@ -334,7 +342,7 @@ function episodePage(M, v){
   const acts = h("div", { class: "dv-acts" }), src = sources(M, v, () => head()), art = M.background || v.thumb;
   const head = () => { const e = entryOf(v.id), p = left(e); acts.replaceChildren(act("play", p ? `Resume at ${C.fmt(e.pos)}` : "Play", p ? minsLeft(e) : saved(v.id) ? "Saved on this PC" : bestOf(src.now()), () => (p ? resume(e) : saved(v.id) ? playSaved(saved(v.id)) : src.first()), { class: "ta main" }), ...(p ? [startAgain(e)] : []), ...(DL ? [DL.action(M, v)] : [])); };
   const hero = heroOf([h("div", { class: "dv-title small" }, logo(M.logo, M.name)), h("div", { class: "dv-words" }, h("h1", {}, v.name || `Episode ${v.episode}`), h("p", { class: "dv-facts" }, h("span", {}, `Season ${v.season}, Episode ${v.episode}`), v.at ? h("span", {}, day(v.at)) : null), v.about ? h("p", { class: "dv-about" }, short(v.about)) : null), acts]); hero.set(art); head();
-  return { kind: "series", art, video: v.id, el: h("div", { class: "dv dv-tp" }, hero.el, h("div", { class: "dv-below" }, src.el)), again: () => { head(); src.back(); }, head, leave: src.end };
+  return { kind: "series", full: true, art, video: v.id, el: h("div", { class: "dv dv-tp" }, hero.el, h("div", { class: "dv-below" }, src.el)), again: () => { head(); src.back(); }, head, leave: src.end };
 }
 
 /* ---------------- playing ---------------- */
@@ -459,7 +467,7 @@ if (DL) DL.watch(() => { const p = top(); if (p && p.head && p.el.isConnected) p
 async function reload(all){ await refreshState(ask("state")); if (all || state.stale) await refreshState(ask("refresh", !!all)); if (first) first.render(); }
 async function shown(){
   share(5000);
-  if (opened) { if (top()) { C.mark(top().kind || mode); tint(top().art || ""); if (top().again) top().again(); } return; } opened = true; first = home(); stack = [first]; draw(); first.el.lastChild.replaceChildren(loading("Loading…")); libTabs(C.libSeg, "library");
+  if (opened) { if (top()) { C.mark(top().kind || mode); tint(top().art || "", top().full); if (top().again) top().again(); } return; } opened = true; first = home(); stack = [first]; draw(); first.el.lastChild.replaceChildren(loading("Loading…")); libTabs(C.libSeg, "library");
   try { await refreshState(ask("state")); if (state.stale) { if (state.catalogs.length) first.render(); await refreshState(ask("refresh")); } first.render(); } catch (e) { opened = false; first.el.lastChild.replaceChildren(h("p", { class: "dv-note bad" }, e.message)); }
 }
 // Home draws in the player's own page

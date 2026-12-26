@@ -86,8 +86,12 @@
 /* the picture fills the window, never cropped at the sides; it melts into the page below the first screen */
 .dv-hero{position:relative;display:flex;flex-direction:column;margin:calc(var(--head)*-1 - 8px) calc(var(--gap)*-1) 0;padding:calc(var(--head) + 4px) var(--gap) 24px;min-height:100vh}
 .dv-hero.low{min-height:0}
-.dv-art{position:absolute;inset:0;overflow:hidden;-webkit-mask-image:linear-gradient(#000 46%,rgba(0,0,0,.3) 78%,transparent);mask-image:linear-gradient(#000 46%,rgba(0,0,0,.3) 78%,transparent)}
-.dv-art::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.84),rgba(0,0,0,.6) 680px,transparent 1120px)}
+/* shade only as strong as the words need (shade() measures the picture), then its black is lifted into the picture's own colour */
+.dv-art{--sl:.67;--sb:.67;position:absolute;inset:0;overflow:hidden;isolation:isolate;-webkit-mask-image:linear-gradient(#000 82%,transparent);mask-image:linear-gradient(#000 82%,transparent)}
+.dv-art::before,.dv-art::after{content:"";position:absolute;inset:0;z-index:1}
+.dv-art::before{background:linear-gradient(transparent 50%,rgb(0 0 0/var(--sb)) 74%),linear-gradient(90deg,rgb(0 0 0/var(--sl)) 740px,transparent 1180px)}
+.dv-words,.dv-low{text-shadow:0 0 10px rgba(0,0,0,.55)}.dv-low .btn,.dv-low select{text-shadow:none}
+.dv-art::after{background:var(--c2,#14171c);mix-blend-mode:screen}
 .dv-art img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;object-position:50% 0;opacity:0;transition:opacity .25s}
 @media (max-aspect-ratio:16/9){.dv-art img{-webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}}
 .dv-art img.ok{opacity:1}
@@ -105,7 +109,7 @@
 .dv-words p{margin:0}
 .dv-facts{display:flex;flex-wrap:wrap;gap:4px 18px;font:600 17px/1.4 var(--f-ui);color:rgba(255,255,255,.88)}
 .dv-about{font-size:18px;line-height:1.45;color:rgba(255,255,255,.92);max-width:62ch}
-.dv-cast{font-size:16px;color:rgba(255,255,255,.78)}
+.dv-cast{font-size:16px;color:rgba(255,255,255,.9)}
 .dv-acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px;width:min(720px,calc(100vw - var(--gap)*2))}
 .ta{display:flex;align-items:center;gap:12px;height:52px;padding:0 20px;border:0;border-radius:var(--r);background:rgba(58,60,64,.82);white-space:nowrap;color:var(--fg);font:700 18px var(--f-ui);text-align:left;cursor:pointer}
 .ta svg.i{width:21px;height:21px;stroke-width:2.4;flex:none}

@@ -58,13 +58,18 @@
 .over.title{display:flex;flex-direction:column;justify-content:space-between;padding:3rem 4rem 2rem;overflow:hidden}
 .title .hart{left:0;right:0;width:auto;height:100%;background-size:100% auto;background-repeat:no-repeat;-webkit-mask-image:none;mask-image:none}
 .title .hart.on{opacity:1}
-.title .hart::after{content:"";position:absolute;left:0;right:0;top:0;bottom:0;background:linear-gradient(transparent 46%,rgba(0,0,0,.84) 80%),linear-gradient(90deg,rgba(0,0,0,.84),rgba(0,0,0,.64) 45%,transparent 74%)}
+/* shade only as strong as the words need (ART.shade measures the picture), then its black is lifted into the picture's own colour */
+.over.title{--sl:.67;--sb:.67;--lift:#16191f;--c1:#2b3038;--c2:#14171c;background:linear-gradient(120deg,var(--c1),var(--c2))}
+.title .hart::before,.title .hart::after{content:"";position:absolute;left:0;right:0;top:0;bottom:0}
+.title .hart::before{background:linear-gradient(transparent 50%,rgba(0,0,0,var(--sb)) 68%),linear-gradient(90deg,rgba(0,0,0,var(--sl)) 46%,transparent 74%)}
+.title .col,.title .lowtop,.title .rail .e>b,.title .rail .en,.title .rail p{text-shadow:0 0 .8rem rgba(0,0,0,.55)}.title .btn{text-shadow:none}
+.title .hart::after{background:var(--lift);mix-blend-mode:screen}
 .over.title>.poster{position:absolute;right:5rem;top:3.4rem;width:16.6rem;height:24.9rem}.title.pict>.poster{display:none}
 .title .col{width:40rem;max-width:100%;flex:none}
 .title .lg{flex:none}.title h1{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;flex:none}
 .title .meta span{margin-right:1.4rem}.title .meta{white-space:nowrap;margin:1.1rem 0 .7rem;color:rgba(255,255,255,.9)}
 .title .plot{font-size:1.35rem;line-height:1.42;-webkit-line-clamp:4;flex:none}.title.show .plot{-webkit-line-clamp:3}
-.title .cast{margin-top:.7rem;font-size:1.2rem;color:rgba(255,255,255,.82)}.title.show .cast{display:none}
+.title .cast{margin-top:.7rem;font-size:1.2rem;color:rgba(255,255,255,.92)}.title.show .cast{display:none}
 .title .btns{margin-top:1.5rem;flex-wrap:nowrap;flex:none}
 .title .btn{border-radius:.5rem;background:rgba(58,60,64,.82)}.title .btn.foc{background:var(--focus)}
 .title .btn em{font-style:normal;font-weight:500;opacity:.8;margin-left:.8rem}
@@ -84,12 +89,13 @@
 .ew .bar{position:absolute;left:0;right:0;bottom:0;margin:0;border-radius:0;height:.3rem;background:rgba(255,255,255,.35)}
 .rail .e>b{display:block;width:auto;margin-top:.7rem;color:#fff;font-size:1.25rem;font-weight:700;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rail .en{display:block;font-size:1.05rem;line-height:1.35;color:rgba(255,255,255,.8);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rail p{margin-top:.2rem;font-size:1.05rem;line-height:1.4;color:rgba(255,255,255,.84);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.rail p{margin-top:.2rem;font-size:1.05rem;line-height:1.4;color:rgba(255,255,255,.94);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .rail .en+p{-webkit-line-clamp:2}
 .e.later .ew{opacity:.5}
 .pc .over.title{padding-top:7rem}
 .ew .shot{display:grid;place-items:center;font-size:2rem;font-weight:700;color:var(--muted)}.ew .shot img{width:100%;height:100%;object-fit:contain}
 /* choosing a version: the same picture, darker, behind the list */
 .src .hart{left:0;right:0;width:auto;height:100%;background-size:100% auto;background-repeat:no-repeat;-webkit-mask-image:none;mask-image:none}.src .hart.on{opacity:1}
-.src .hart::after{content:"";position:absolute;left:0;right:0;top:0;bottom:0;background:rgba(0,0,0,.78)}
+.src .empty{color:rgba(255,255,255,.92)}
+.src .hart::after{content:"";position:absolute;left:0;right:0;top:0;bottom:0;background:rgba(10,12,16,.68)}
 .src .sr .cp,.src .sr .tag,.src .notes,.src .meta{color:rgba(255,255,255,.8)}.src .sr.foc .cp,.src .sr.foc .tag{color:inherit}
