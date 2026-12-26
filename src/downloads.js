@@ -4,7 +4,6 @@ window.CraveDownloads = kit => {
 "use strict";
 const N = window.craveNative; if (!N || !N.downloads) return null;
 const { C, h, icon, I, btn, iconBtn, act, pic, size, resName, loading, ask, nameOf, goTitle, showPage, titleOf, hasAddons, setup, playSaved } = kit;
-const LOOK = new URLSearchParams(location.search).get("dl") || "list";
 let all = []; const watchers = new Set();
 async function call(name, ...args){ let r; try { r = await N.downloads(name, ...args); } catch { r = null; } if (!r || r.error) throw new Error((r && r.error) || "Something went wrong. Try again."); return r.ok; }
 const go = (name, ...args) => call(name, ...args).catch(e => C.toast(e.message, true));
@@ -63,7 +62,7 @@ function sheet(M, v, many, label, cloud){
   async function start(){
     const r = pickd, item = cloud ? null : { res: r.res, size: r.size, file: r.file, binge: r.binge, group: r.group, source: r.source }, words = r ? [...r.hdr, ...r.audio.slice(0, 2), r.source].filter(Boolean).join(", ") : "";
     const items = cloud ? [cloud.item] : (many || [v]).map((x, i) => (i ? { title: titleOf(M, x), want: { ...item, file: "" }, words: "" } : { title: t, want: item, words, exact: true, row: { url: r.url, headers: r.headers } }));
-    try { const n = await call("add", items, room.folder); close(); C.toast(n > 1 ? `Downloading ${n} episodes` : `Downloading ${cloud ? t.name : nameOf(t)}`); if (LOOK === "panel") panel(true); } catch (e) { warn.hidden = false; warn.textContent = e.message; }
+    try { const n = await call("add", items, room.folder); close(); C.toast(n > 1 ? `Downloading ${n} episodes` : `Downloading ${cloud ? t.name : nameOf(t)}`); } catch (e) { warn.hidden = false; warn.textContent = e.message; }
   }
   tail(); call("room").then(r => { room = r; if (!gone) tail(); }, () => {});
   if (cloud) return;
@@ -80,59 +79,59 @@ function sure(d, then){
 /* ---------------- the list ---------------- */
 const titlesOf = l => { const m = new Map(); for (const d of l) { const k = d.title.id || d.video; m.set(k, [...(m.get(k) || []), d]); } return [...m.values()]; };
 const byEpisode = (a, b) => (a.title.season ?? 0) - (b.title.season ?? 0) || (a.title.episode ?? 0) - (b.title.episode ?? 0);
-function buttons(d, small){
+function buttons(d){
   const n = nameOf(d.title), b = [];
   if (d.state === "active" || d.state === "waiting") b.push(iconBtn(I.pause, `Pause ${n}`, () => go("pause", d.id)));
   if (d.state === "paused" || d.state === "failed") b.push(iconBtn(I.dl, d.state === "failed" ? `Try ${n} again` : `Carry on with ${n}`, () => go("resume", d.id)));
-  if (d.state === "waiting" && !small) b.push(iconBtn(I.up, `Download ${n} first`, () => go("first", d.id)));
+  if (d.state === "waiting") b.push(iconBtn(I.up, `Download ${n} first`, () => go("first", d.id)));
   if (d.state === "done") b.push(iconBtn(I.folder, `Show ${n} in its folder`, () => go("show", d.id)));
   b.push(iconBtn(I.x, d.state === "done" ? `Delete ${n}` : d.state === "missing" ? `Remove ${n} from this list` : `Cancel ${n}`, () => (d.state === "done" ? sure(d, () => go("remove", d.id, true)) : go("remove", d.id)))); return b;
 }
 const bar = d => (open(d) ? h("i", { class: "dl-bar" }, h("b", { style: `width:${d.part * 100}%` })) : null);
 const press = d => (d.state === "done" ? playSaved(d) : d.title.id ? goTitle({ id: d.title.id, type: d.title.type, name: d.title.name, poster: d.title.poster }) : null);
-function row(d, small){
-  const e = ep(d.title); return h("div", { class: `dl-row ${d.state}`, "data-id": d.id }, h("button", { type: "button", class: "dl-hit", onclick: () => press(d), title: d.state === "done" ? `Play ${nameOf(d.title)}` : d.title.name }, pic(d.art, d.title.name, "wide"), h("span", { class: "dl-t" }, h("b", {}, d.title.name), e ? h("span", {}, e) : null, h("span", { class: "dl-s" }, status(d)), bar(d))), h("span", { class: "dl-b" }, buttons(d, small)));
+function row(d){
+  const e = ep(d.title); return h("div", { class: `dl-row ${d.state}`, "data-id": d.id }, h("button", { type: "button", class: "dl-hit", onclick: () => press(d), title: d.state === "done" ? `Play ${nameOf(d.title)}` : d.title.name }, pic(d.art, d.title.name, "wide"), h("span", { class: "dl-t" }, h("b", {}, d.title.name), e ? h("span", {}, e) : null, h("span", { class: "dl-s" }, status(d)), bar(d))), h("span", { class: "dl-b" }, buttons(d)));
 }
-function fill(d){ return h("div", { class: `dl-fill ${d.state}` }, pic(d.poster, d.title.name), open(d) ? h("i", { class: "dl-dark", style: `height:${100 - d.part * 100}%` }) : null, open(d) ? h("b", { class: "dl-pct" }, d.state === "waiting" && !d.got ? "Next" : pct(d)) : null); }
-function tile(l){   // one poster for each title; the episodes of a show share it
-  const busy = l.find(d => d.state === "active") || l.find(open), d = busy || l[0], n = l.filter(x => x.state === "done").length, show = d.title.season != null;
-  return h("div", { class: "dl-tile", "data-id": d.id }, h("button", { type: "button", class: "dv-hit", onclick: () => (show ? showEpisodes(l[0].title.id) : press(d)), title: d.title.name }, fill(d), h("span", { class: "n" }, d.title.name), h("span", { class: "s" }, busy ? (show ? `S${d.title.season} E${d.title.episode}, ` : "") + (d.state === "active" && d.left ? time(d.left) : d.state === "active" ? "Downloading" : status(d)) : show ? `${n} episode${n > 1 ? "s" : ""}, ${size(l.reduce((a, x) => a + x.size, 0))}` : size(d.size))), h("span", { class: "dl-b" }, show && l.length > 1 ? [] : buttons(d, true)));
+const shown = d => (d.state === "failed" ? "Stopped" : d.state === "waiting" && !d.got ? "Next" : pct(d));
+const fill = d => h("div", { class: `dl-fill ${d.state}` }, pic(d.poster, d.title.name), open(d) ? [h("i", { class: "dl-dark", style: `height:${100 - d.part * 100}%` }), h("b", { class: "dl-pct" }, shown(d))] : null);
+// One poster for each title; the episodes of a show share it, and it fills for the one on its way.
+function tile(l){
+  const busy = l.find(d => d.state === "active") || l.find(open), d = busy || l[0], show = d.title.season != null, more = l.filter(open).length - 1;
+  const words = () => { const x = all.find(y => y.id === d.id) || d, n = l.filter(y => y.state === "done").length;
+    if (!busy) return x.state === "missing" && !show ? "File not found" : show ? `${n} episode${n === 1 ? "" : "s"}, ${size(sum(l))}` : size(x.size);
+    const now = { active: x.held === "hold" ? "Waiting while you watch" : x.left ? time(x.left) : "Starting…", waiting: x.why ? "Trying again soon" : "Next in line", paused: "Paused", failed: x.why }[x.state]; return (show ? `S${x.title.season} E${x.title.episode}, ` : "") + now + (more > 0 ? `, ${more} more` : ""); };
+  const el = h("div", { class: "dl-tile", "data-id": d.id }, h("button", { type: "button", class: "dv-hit", onclick: () => (show ? showEpisodes(d.title.id) : press(d)), title: open(d) || d.state === "missing" ? status(d) : d.title.name, "aria-label": [d.title.name, words()].join(", ") }, fill(d), h("span", { class: "n" }, d.title.name), h("span", { class: "s" }, words())), h("span", { class: "dl-b" }, show && l.length > 1 ? null : buttons(d)));
+  el.words = words; return el;
 }
 function showEpisodes(id){ only = id; paint(); }
-let only = "", box = null, side = null, room = null, sig = "";
+let only = "", box = null, room = null, sig = "";
 const nothing = () => h("div", { class: "blank" }, h("strong", {}, "Nothing downloaded yet"), "Open a movie or an episode and choose Download. It then plays without a connection.");
 function head(){
-  const busy = all.some(d => ["active", "waiting"].includes(d.state)), paused = all.some(d => d.state === "paused"), used = all.filter(d => d.state === "done").reduce((a, d) => a + d.size, 0);
+  const busy = all.some(d => ["active", "waiting"].includes(d.state)), paused = all.some(d => d.state === "paused"), used = sum(all.filter(d => d.state === "done"));
   return h("div", { class: "dl-head" }, h("span", { class: "dl-use" }, [used ? `${size(used)} downloaded` : "", room && room.free != null ? `${size(room.free)} free` : ""].filter(Boolean).join(", ")), h("span", { class: "dl-where", title: room ? room.folder : "" }, room ? room.folder : ""), h("button", { type: "button", class: "linkbtn", onclick: async () => { if (await N.folderChoose("films")) { room = await call("room"); paint(); } } }, "Change folder"), h("span", { class: "grow" }), busy ? btn("Pause all", () => go("pause"), "sm") : paused ? btn("Carry on with all", () => go("resume"), "sm") : null);
 }
-const sec = (name, ...kids) => h("section", { class: "dl-sec" }, name ? h("h2", {}, name) : null, ...kids);
+const sum = l => l.reduce((a, d) => a + d.size, 0);
+// All titles as posters, what is still coming first; or the episodes of one show.
 function body(){
-  if (!all.length) return [head(), nothing()]; const a = all.filter(open), z = all.filter(d => !open(d)).sort((x, y) => y.ended - x.ended);
-  if (LOOK === "posters") {
-    if (only && all.some(d => d.title.id === only)) { const l = all.filter(d => d.title.id === only).sort(byEpisode); return [h("button", { type: "button", class: "dv-back", onclick: () => showEpisodes("") }, icon(I.back), "All downloads"), sec(l[0].title.name, h("div", { class: "dl-list" }, l.map(d => row(d))))]; }
-    only = ""; return [head(), h("div", { class: "dv-grid" }, titlesOf([...a, ...z]).map(tile))];
-  }
-  return [head(), a.length ? sec("Downloading", h("div", { class: "dl-list" }, a.map(d => row(d)))) : null, z.length ? sec("Ready to watch", h("div", { class: "dl-list" }, titlesOf(z).flatMap(l => l.sort(byEpisode)).map(d => row(d)))) : null].filter(Boolean);
+  if (!all.length) return [head(), nothing()]; const l = only ? all.filter(d => d.title.id === only).sort(byEpisode) : [];
+  if (l.length) return [h("button", { type: "button", class: "dv-back", onclick: () => showEpisodes("") }, icon(I.back), "All downloads"), h("section", { class: "dl-sec" }, h("h2", {}, l[0].title.name), h("div", { class: "dl-list" }, l.map(row)))];
+  only = ""; return [head(), h("div", { class: "dv-grid" }, titlesOf([...all.filter(open), ...all.filter(d => !open(d)).sort((x, y) => y.ended - x.ended)]).map(tile))];
 }
 // Redraws only when something other than the numbers changed, so a button is never replaced under the mouse.
-const shape = () => LOOK + only + (room && room.folder) + all.map(d => d.id + d.state + d.why + d.held).join();
+const shape = () => only + (room && room.folder) + all.map(d => d.id + d.state + d.why + d.held + !d.got).join();
 function paint(force){
-  const s = shape(), same = s === sig && !force; sig = s;
-  for (const [b, small] of [[box, false], [side && side.lastChild, true]]) { if (!b || !b.isConnected && b !== box) continue;
-    if (same && b.firstChild && LOOK !== "posters") { for (const d of all) { const r = b.querySelector(`[data-id="${d.id}"]`); if (!r) continue; r.querySelector(".dl-s").textContent = status(d); const i = r.querySelector(".dl-bar b"); if (i) i.style.width = `${d.part * 100}%`; } continue; }
-    b.replaceChildren(...(small ? (all.length ? [...all.filter(open), ...all.filter(d => !open(d)).sort((x, y) => y.ended - x.ended)].map(d => row(d, true)) : [nothing()]) : body())); }
+  if (!box) return; const s = shape(); if (s !== sig || force || !box.firstChild) { sig = s; const at = document.activeElement, name = box.contains(at) && at.getAttribute("aria-label"); box.replaceChildren(...body()); const b = name && [...box.querySelectorAll("button")].find(x => x.getAttribute("aria-label") === name); if (b) b.focus(); return; }
+  const put = (el, w) => { if (el && el.textContent !== w) el.textContent = w; };
+  for (const d of all) { const r = box.querySelector(`[data-id="${d.id}"]`); if (!r) continue; put(r.querySelector(".dl-s"), status(d)); put(r.querySelector(".s"), r.words ? r.words() : ""); put(r.querySelector(".dl-pct"), shown(d));
+    const i = r.querySelector(".dl-bar b"), f = r.querySelector(".dl-dark"); if (i) i.style.width = `${d.part * 100}%`; if (f) f.style.height = `${100 - d.part * 100}%`; }
 }
 function page(){ box = h("div", { class: "dl" }); call("room").then(r => { room = r; paint(true); }, () => {}); setTimeout(() => paint(true)); return box; }
 
 /* ---------------- the button at the top, there while something is being saved ---------------- */
-const chip = h("button", { type: "button", class: "tab dl-chip", hidden: true, onclick: () => (LOOK === "panel" ? panel() : showPage()) }); { const r = document.querySelector(".top-r"); if (r) r.prepend(chip); }
+const chip = h("button", { type: "button", class: "tab dl-chip", hidden: true, onclick: showPage }); { const r = document.querySelector(".top-r"); if (r) r.prepend(chip); }
 function top(){
-  const d = all.find(x => x.state === "active"), n = all.filter(open).length; chip.hidden = !n && LOOK !== "panel"; if (chip.hidden) return;
-  const stuck = !d && all.some(x => x.state === "failed"), w = d ? pct(d) : stuck ? "Stopped" : n ? "Paused" : "Downloads"; if (!chip.firstChild) chip.append(icon(I.dl), h("span", {})); chip.lastChild.textContent = w; chip.title = d ? `Downloading ${nameOf(d.title)}${n > 1 ? ` and ${n - 1} more` : ""}` : "Downloads"; chip.setAttribute("aria-label", `${chip.title}, ${w}`);
-}
-function panel(on){
-  if (side && !on) { side.remove(); side = null; return; } if (side) return;
-  side = h("aside", { class: "dl-side", "aria-label": "Downloads" }, h("div", { class: "dl-sh" }, h("h2", {}, "Downloads"), iconBtn(I.folder, "Open the downloads folder", () => N.folderOpen("films")), iconBtn(I.x, "Close downloads", () => panel())), h("div", { class: "dl-list" })); document.body.append(side); paint(true);
+  const d = all.find(x => x.state === "active"), n = all.filter(open).length; chip.hidden = !n; if (chip.hidden) return;
+  const stuck = !d && all.some(x => x.state === "failed"), w = d ? pct(d) : stuck ? "Stopped" : "Paused"; if (!chip.firstChild) chip.append(icon(I.dl), h("span", {})); chip.lastChild.textContent = w; chip.title = d ? `Downloading ${nameOf(d.title)}${n > 1 ? ` and ${n - 1} more` : ""}` : "Downloads"; chip.setAttribute("aria-label", `${chip.title}, ${w}`);
 }
 
 function got(l){ all = l || []; top(); paint(); watchers.forEach(f => f(all)); }
