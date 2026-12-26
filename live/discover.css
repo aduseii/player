@@ -7,7 +7,7 @@
 .hero .btns{margin-top:.2rem;flex-wrap:nowrap}
 .hart{position:absolute;right:0;top:0;width:64rem;height:36rem;z-index:-1;background-size:cover;background-position:center top;opacity:0;transition:opacity .3s;-webkit-mask-image:linear-gradient(90deg,transparent,#000 60%),linear-gradient(#000 30%,transparent 95%);-webkit-mask-composite:source-in;mask-composite:intersect}
 .hart.on{opacity:.38}
-.over .hart{z-index:0}.over>:not(.hart){position:relative}
+.over .hart{z-index:0}.over>:not(.hart):not(.leave){position:relative}
 .dtint{position:absolute;left:0;top:0;right:0;height:46rem;z-index:-1;transition:background-color .4s;-webkit-mask-image:linear-gradient(#000,transparent);mask-image:linear-gradient(#000,transparent)}
 .disc>.vlist{margin:0 -4rem 0 -.9rem}
 .drow{height:28.4rem}
@@ -29,7 +29,7 @@
 .p.t.wide img{object-fit:contain}
 .p.t .bar{position:absolute;left:1.2rem;right:1.2rem;top:17.6rem;z-index:2;margin:0;background:rgba(0,0,0,.6)}
 .p .art.all{color:var(--fg);font-size:1.5rem}
-.pagetitle{font:700 2.6rem/1.1 var(--font);letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pagetitle{margin-right:auto;font:700 2.6rem/1.1 var(--font);letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .over .hint{margin-top:1rem;flex:none}
 .over.show .plot{-webkit-line-clamp:3}
 .e.later{opacity:.55}.e.later.foc{opacity:1}
