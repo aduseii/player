@@ -2695,7 +2695,8 @@ var titleHooks = null;   // var: the player can start before this line
 if (N && N.discover) {
   window.CraveTitles = { closeSearch: () => closeSearch(),
     attach: h => { titleHooks = h; searchWords(); renderHome(true); }, toast, store, esc, fmt, ask: N.discover, onPart: N.onDiscoverPart, openLink: N.openExternal,
-    entries: () => library.filter(e => e.title), changed: saveLib, show: () => switchView("discover"), clearSearch: () => { urlInput.value = ""; },
+    entries: () => library.filter(e => e.title), changed: saveLib, // one left off on another device
+    keep: e => { library.push(e); }, sorted: () => { library.sort((a, b) => (b.updated || 0) - (a.updated || 0)); saveLib(); }, show: () => switchView("discover"), clearSearch: () => { urlInput.value = ""; },
     mark: kind => markTab(["mine", "files", "downloads"].includes(kind) ? "library" : "discover", kind), library: () => library.filter(e => !ofLine(e)), thumb: e => { const u = thumbOf(e.id); if (!u) fillThumb(e); return u; }, playEntry, label: e => showName(e.name),
     showLibrary: () => switchView("library"), goHome, libSeg: $("#libSeg"),
     // src as for play(), with title; next: { name, open, warm } puts the following episode first in Up next

@@ -87,18 +87,18 @@ function myPlaces(){
   return out;
 }
 function takePlaces(all){
-  const lib = C.library(); let news = false;
+  let news = false;
   for (const [video, p] of Object.entries(all || {}).sort((a, b) => a[1].at - b[1].at)) {
     let e = entryOf(video); if (e ? e.updated >= p.at : p.gone || !p.m) continue;
     // what this PC worked out itself: the episode after one that was finished here
     if (!e && !p.t && !p.done && C.entries().some(x => x.done && !x.hide && x.title.next && x.title.next.id === video && x.updated + 1 >= p.at)) continue;
-    if (!e) { const m = p.m; e = { id: "title:" + video, url: null, kind: "title", name: nameOf({ ...m, year: "" }), pos: 0, dur: 0, marks: [], title: { type: m.type, id: m.id, name: m.name, poster: m.poster, art: "", video, ...(m.episode != null ? { season: m.season, episode: m.episode } : {}) } }; lib.push(e); }
+    if (!e) { const m = p.m; e = { id: "title:" + video, url: null, kind: "title", name: nameOf({ ...m, year: "" }), pos: 0, dur: 0, marks: [], title: { type: m.type, id: m.id, name: m.name, poster: m.poster, art: "", video, ...(m.episode != null ? { season: m.season, episode: m.episode } : {}) } }; C.keep(e); }
     news = true; e.updated = p.at; e.queued = false;
     if (p.gone) e.hide = true;
     else if (p.done) { e.done = true; e.pos = 0; watched[video] = p.at; }
     else { e.hide = e.done = false; e.pos = p.t || 0; if (p.d) e.dur = p.d; e.queued = !p.t; }
   }
-  if (news) { lib.sort((a, b) => (b.updated || 0) - (a.updated || 0)); C.store.set("watched", watched); C.changed(); }
+  if (news) { C.store.set("watched", watched); C.sorted(); }
   return news;
 }
 // wait: not again within so many milliseconds
