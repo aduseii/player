@@ -11,7 +11,7 @@
 <title>Crave</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@100..900&family=Figtree:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400..700&family=Mona+Sans:wdth,wght@75..125,200..900&family=Figtree:wght@400;500;600&display=swap">
 <style>
 @layer base{   /* src/look.css is outside the layer, so it wins over everything in here */
 /* Layout: a screening-room board — the stage dominates, a slim rail beside it holds queue, marks and source info. */
@@ -1113,30 +1113,35 @@ html[data-look="tv"] .tab[aria-selected="true"] .count{color:color-mix(in srgb,v
 </svg>
 
 <nav class="side" role="tablist" aria-label="Sections">
-  <button class="tab home-tab" id="homeTab"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z"/></svg><span>Home</span></button>
-  <button class="tab" role="tab" data-view="discover" id="discoverTab" aria-selected="false" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="1.5"/><path d="M7.5 4.5v15M16.5 4.5v15M3 9.5h4.5M3 14.5h4.5M16.5 9.5H21M16.5 14.5H21"/></svg><span>Movies &amp; shows</span></button>
-  <button class="tab" role="tab" data-view="live" id="liveTab" aria-selected="false" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="12.5" rx="1.5"/><path d="M8.5 3 12 7l3.5-4"/></svg><span>Live TV</span></button>
-  <button class="tab" role="tab" data-view="library" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16M9 4v16M14 4.5l5.5 15"/></svg><span>Library</span></button>
-  <button class="tab" role="tab" data-view="shots" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3.5l1.5-2.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg><span>Shots</span></button>
-  <button class="tab" role="tab" data-view="board" id="watchTab" aria-selected="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M10 8.5v7l5.5-3.5z"/></svg><span>Playing</span></button>
-  <button class="tab side-end" role="tab" data-view="settings" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></svg><span>Settings</span></button>
+  <button class="tab find-tab" id="findTab" title="Search, or paste a link" aria-label="Search, or paste a link"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.500 15.500 5 5"/></svg></button>
+  <button class="tab home-tab" id="homeTab">Home</button>
+  <button class="tab" role="tab" data-view="discover" data-kind="series" id="discoverTab" aria-selected="false" hidden>Shows</button>
+  <button class="tab" role="tab" data-view="discover" data-kind="movie" id="moviesTab" aria-selected="false" hidden>Movies</button>
+  <button class="tab" role="tab" data-view="live" id="liveTab" aria-selected="false" hidden>Live TV</button>
+  <button class="tab" role="tab" data-view="library" aria-selected="false">Library</button>
+  <button class="tab" role="tab" data-view="shots" aria-selected="false">Shots</button>
+  <button class="tab" role="tab" data-view="board" id="watchTab" aria-selected="true">Playing</button>
 </nav>
 <header class="top">
-  <button class="brand" id="brandHome" title="Back to Home" aria-label="Crave: back to Home"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M18.6 6.6A8.4 8.4 0 1 0 18.6 17.4" fill="none" stroke="currentColor" stroke-width="2.9" stroke-linecap="round"/><path d="M10.2 9v6l5.2-3z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg><span>Crave</span></button>
+  <button class="brand" id="brandHome" title="Back to Home" aria-label="Crave: back to Home">crave</button>
   <form class="linkbar" id="linkForm" autocomplete="off">
     <label class="field">
-      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.500 15.500 5 5"/></svg>
       <input id="urlInput" type="text" spellcheck="false" placeholder="Search, or paste a link" aria-label="Search, or paste a link to play">
       <span class="kind-chip" id="kindChip" hidden></span>
       <button class="go" type="submit" title="Play (Enter)">Play</button>
+      <button class="iconbtn" type="button" id="findOff" title="Close search (Esc)" aria-label="Close search"><svg class="i"><use href="#i-x"/></svg></button>
     </label>
     <button class="btn icon" type="button" id="queueBtn" title="Add the link to Up next"><svg class="i"><use href="#i-plus"/></svg></button>
-    <button class="btn" type="button" id="openFileBtn"><svg class="i"><use href="#i-folder"/></svg><span class="hide-sm">Open file</span></button>
     <input type="file" id="fileInput" accept="video/*,audio/*,.mkv,.mov,.m4v,.ts,.torrent,.srt,.vtt,.ass,.ssa" multiple hidden>
     <input type="file" id="queueInput" accept="video/*,audio/*,.mkv,.mov,.m4v,.ts,.torrent" multiple hidden>
     <input type="file" id="subInput" accept=".vtt,.srt,.ass,.ssa" multiple hidden>
   </form>
-  <button class="kbd-btn hide-sm" id="helpBtn" title="Keyboard shortcuts">?</button>
+  <div class="top-r">
+    <button class="tab" type="button" id="openFileBtn">Open file</button>
+    <button class="tab" role="tab" data-view="settings" aria-selected="false">Settings</button>
+    <button class="tab kbd-btn" id="helpBtn" title="Keyboard shortcuts" aria-label="Keyboard shortcuts">?</button>
+  </div>
 </header>
 <div class="upbar" id="upbar" role="status" hidden></div>
 
@@ -1296,7 +1301,8 @@ html[data-look="tv"] .tab[aria-selected="true"] .count{color:color-mix(in srgb,v
   <!-- ================= LIBRARY ================= -->
   <section class="view" id="view-library" hidden>
     <div class="vhead">
-      <div><h1>Library</h1></div>
+      <h1>Library</h1>
+      <div class="seg" id="libSeg" role="radiogroup" aria-label="What to show" hidden></div>
       <input class="search" id="libSearch" type="search" placeholder="Search titles and links" aria-label="Search library">
     </div>
     <div class="lib" id="libGrid"></div>
@@ -1325,9 +1331,9 @@ html[data-look="tv"] .tab[aria-selected="true"] .count{color:color-mix(in srgb,v
     <div class="settings">
       <div class="set"><div class="d"><strong>Appearance</strong><span>Light, dark, or follow Windows. The picture always sits on black.</span></div>
         <div class="seg" id="setTheme" role="radiogroup" aria-label="Appearance"><button role="radio" data-theme-opt="light">Light</button><button role="radio" data-theme-opt="dark">Dark</button><button role="radio" data-theme-opt="system">Match Windows</button></div></div>
-      <div class="set" id="accentRow"><div class="d"><strong>Accent colour</strong><span>The progress bar, main buttons and anything that's switched on. Pick one or make your own.</span></div>
+      <div class="set" id="accentRow"><div class="d"><strong>Accent colour</strong><span>Main buttons and anything that's switched on.</span></div>
         <div class="swatches" id="accentSw" role="radiogroup" aria-label="Accent colour"></div></div>
-      <div class="set" id="bgRow"><div class="d"><strong>Background</strong><span>The colour behind everything in dark mode. The picture itself always sits on black.</span></div>
+      <div class="set" id="bgRow"><div class="d"><strong>Background</strong><span>Home and title pages take their colour from the artwork, unless you choose one here.</span></div>
         <div class="swatches" id="bgSw" role="radiogroup" aria-label="Background"></div></div>
       <div class="set"><div class="d"><strong>Controls</strong><span>Below the picture keeps the bar in view and never covers the video. Full screen always uses the fading bar.</span></div>
         <div class="seg" role="radiogroup" aria-label="Controls"><button role="radio" data-ctrl-opt="below">Below the picture</button><button role="radio" data-ctrl-opt="over">Over the picture</button></div></div>
@@ -2585,10 +2591,13 @@ $("#clearLibBtn").onclick = e => {
 };
 
 /* ---------------- views ---------------- */
+// Shows and Movies are two buttons for one view; My list and My files light up Library.
+function markTab(name, kind){ $$(".tab[data-view]").forEach(t => t.setAttribute("aria-selected", String(t.dataset.view === name && (!t.dataset.kind || t.dataset.kind === kind)))); }
 function switchView(name){
   if (name !== "discover" && $("#urlInput").value) { $("#urlInput").value = ""; $("#kindChip").hidden = true; $("#linkForm").classList.remove("is-link"); }
   if (name !== "board" && document.body.classList.contains("po")) setPlayerMode(false);
-  $$(".tab").forEach(t => t.setAttribute("aria-selected", t.dataset.view === name));
+  markTab(name);
+  document.documentElement.style.removeProperty("--c1"); document.documentElement.style.removeProperty("--c2");
   $$(".view").forEach(s => s.hidden = s.id !== "view-" + name);
   if (N && N.live) showLive(name === "live");
   if (name === "discover" && titleHooks) { if (cur && !v.paused) v.pause(); titleHooks.shown(); }
@@ -2596,7 +2605,10 @@ function switchView(name){
   if (name === "shots") { renderShots(); renderClips(); }
   try { history.replaceState(null, "", "#" + name); } catch {}
 }
-$$(".tab[data-view]").forEach(t => t.onclick = () => switchView(t.dataset.view));
+$$(".tab[data-view]").forEach(t => t.onclick = () => { if (t.dataset.kind && titleHooks) titleHooks.browse(t.dataset.kind); else switchView(t.dataset.view); });
+$("#findTab").onclick = () => $("#urlInput").focus();
+$("#findOff").onclick = () => { const i = $("#urlInput"); i.value = ""; i.dispatchEvent(new Event("input")); i.blur(); };
+addEventListener("scroll", () => document.body.classList.toggle("scrolled", scrollY > 24), { passive: true });
 
 /* ---------------- live TV: what its screens may ask of Crave (window.CraveHost) ---------------- */
 var liveHooks = null, liveShown = false;   // var: switchView can run before this line
@@ -2651,9 +2663,11 @@ if (N && N.live) {
 /* ---------------- movies and shows: what src/discover.js may ask of the player (window.CraveTitles) ---------------- */
 var titleHooks = null;   // var: the player can start before this line
 if (N && N.discover) {
-  window.CraveTitles = {
+  window.CraveTitles = { closeSearch: () => closeSearch(),
     attach: h => { titleHooks = h; renderHome(true); }, toast, store, esc, fmt, ask: N.discover, onPart: N.onDiscoverPart, openLink: N.openExternal,
     entries: () => library.filter(e => e.title), changed: saveLib, show: () => switchView("discover"), clearSearch: () => { urlInput.value = ""; },
+    mark: kind => markTab(kind === "mine" || kind === "files" ? "library" : "discover", kind), library: () => library, thumb: e => { const u = thumbOf(e.id); if (!u) fillThumb(e); return u; }, playEntry, label: e => showName(e.name),
+    showLibrary: () => switchView("library"), goHome, libSeg: $("#libSeg"),
     // src as for play(), with title; next: { name, open, warm } puts the following episode first in Up next
     play: (src, at, next) => {
       const u = src.url.split(/[?#]/)[0], kind = /\.m3u8$/i.test(u) ? "hls" : /\.mpd$/i.test(u) ? "dash" : "direct";
@@ -2661,7 +2675,7 @@ if (N && N.discover) {
       switchView("board"); play({ ...src, kind, nameFromUser: true }, at != null ? { at } : {});
     }
   };
-  $("#discoverTab").hidden = false;
+  $("#discoverTab").hidden = $("#moviesTab").hidden = false;
   $("#errOther").onclick = () => { $("#errbox").hidden = true; if (cur && cur.title) titleHooks.another(cur.title); };
   $("#sourcesBtn").onclick = () => { if (cur && cur.title) { switchView("discover"); titleHooks.sources(cur.title); } };
   // look the next episode up a little early, so it starts without a wait
@@ -2702,16 +2716,20 @@ urlInput.addEventListener("input", () => {
 // One bar for everything: a link plays, words search your videos on Home and movies and shows everywhere else.
 const isLink = q => looksLikeLink(q.trim()) || /^([a-f0-9]{40}|[a-z2-7]{32})$/i.test(q.trim()) || /^[\w-]+(\.[\w-]+)+(:\d+)?(\/|$)/.test(q.trim());
 const homeOpen = () => document.body.classList.contains("po") && stage.classList.contains("is-empty");
-let searchT = 0;
+let searchT = 0, searchFrom = "";
+const closeSearch = () => { clearTimeout(searchT); searchFrom = ""; urlInput.value = ""; urlInput.blur(); };
 function searchHere(){
   clearTimeout(searchT); const q = urlInput.value.trim();
-  if (homeOpen()) { renderHome(true); return; }
-  if (titleHooks && !$("#view-discover").hidden && !isLink(q)) searchT = setTimeout(() => titleHooks.search(q), 350);
+  if (!titleHooks) { if (homeOpen()) renderHome(true); return; }
+  if (isLink(q)) return;
+  if (q.length > 1) { if ($("#view-discover").hidden) searchFrom = homeOpen() ? "home" : (($$(".view").find(x => !x.hidden) || {}).id || "").slice(5); searchT = setTimeout(() => { switchView("discover"); titleHooks.search(q); }, 350); }
+  else if (!q && searchFrom && !$("#view-discover").hidden) { const f = searchFrom; searchFrom = ""; if (f === "home") goHome(); else switchView(f); }
+  else if (!q && !$("#view-discover").hidden) titleHooks.search("");
 }
 $("#linkForm").onsubmit = e => {
   e.preventDefault(); const q = urlInput.value.trim(), d = detect(q); if (!d) { urlInput.focus(); return; }
   if (isLink(q)) { if ($("#view-board").hidden) switchView("board"); play(d); urlInput.value = ""; urlInput.dispatchEvent(new Event("input")); urlInput.blur(); return; }
-  const first = homeOpen() && $("#homeRecentRow .hcard");
+  const first = !titleHooks && homeOpen() && $("#homeRecentRow .hcard");
   if (first) first.click(); else if (titleHooks) { clearTimeout(searchT); switchView("discover"); titleHooks.search(q); } else { $("#libSearch").value = q; switchView("library"); }
 };
 urlInput.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Escape") { urlInput.value = ""; urlInput.dispatchEvent(new Event("input")); urlInput.blur(); } });
@@ -5243,6 +5261,8 @@ function renderHome(force){
   if (!force && !homeDirty) return;
   homeDirty = false;
   homeUrls.forEach(u => URL.revokeObjectURL(u)); homeUrls = [];
+  $("#home").classList.toggle("rows", !!titleHooks);
+  if (titleHooks) { $("#homeHero").hidden = $("#homeRecent").hidden = $("#homeShots").hidden = true; $("#homeLists").hidden = false; titleHooks.home($("#homeLists")); return; }
   const q = urlInput.value.trim(), searching = q && !isLink(q);
   const all = library.slice().sort((a, b) => (b.updated || 0) - (a.updated || 0));
   const unfinished = e => !e.done && e.pos > 5 && (!e.dur || e.pos < e.dur - 30);
@@ -5262,8 +5282,7 @@ function renderHome(force){
     if (!th) fillThumb(hero);
     heroEl.querySelector('[data-h="resume"]').onclick = () => playEntry(hero, hero.pos);
     heroEl.querySelector('[data-h="over"]').onclick = () => playEntry(hero, 0);
-  } else if (titleHooks) heroEl.hidden = true;   // the lists below fill the page
-  else {
+  } else {
     heroEl.hidden = false;
     heroEl.className = "home-hero welcome";
     heroEl.innerHTML = `<div class="shade"></div><h1 class="hero-t">Play something from this PC</h1>
@@ -5285,8 +5304,7 @@ function renderHome(force){
     rr.appendChild(b);
   });
   $("#homeShots").hidden = true;
-  $("#homeLists").hidden = !!searching;
-  if (titleHooks && !searching) titleHooks.lists($("#homeLists"));
+  $("#homeLists").hidden = true;
 }
 $("#homeAllShots").onclick = () => { setPlayerMode(false); switchView("shots"); };
 let wasEmpty = stage.classList.contains("is-empty");
@@ -5337,16 +5355,17 @@ v.addEventListener("loadedmetadata", renderBoard);
 setBoard(!!S.board);
 
 /* ---------------- your own colours ---------------- */
-const ACCENTS = [["Orange", "#ffa53a"], ["Rose", "#ff7aa2"], ["Coral", "#ff7a5c"], ["Gold", "#f5c542"], ["Mint", "#4fd8a6"], ["Sky", "#5ab8ff"], ["Violet", "#a98bff"], ["White", "#eceef2"]];
-const BGS = [["Graphite", "#0f0f0f"], ["Black", "#000000"], ["Midnight", "#0b1020"], ["Plum", "#170c18"], ["Forest", "#0c1511"], ["Espresso", "#17110c"]];
+const ACCENTS = [["White", "#ffffff"], ["Orange", "#ff9a1f"], ["Rose", "#ff7aa2"], ["Coral", "#ff7a5c"], ["Gold", "#f5c542"], ["Mint", "#4fd8a6"], ["Sky", "#5ab8ff"], ["Violet", "#a98bff"]];
+const BGS = [["From the artwork", "#0f0f0f"], ["Black", "#000000"], ["Midnight", "#0b1020"], ["Plum", "#170c18"], ["Forest", "#0c1511"], ["Espresso", "#17110c"]];
 const hexRgb = h => { h = String(h || "").replace("#", ""); if (h.length === 3) h = h.replace(/./g, c => c + c); const n = parseInt(h, 16); return isNaN(n) ? [0, 0, 0] : [n >> 16 & 255, n >> 8 & 255, n & 255]; };
 const rgbHex = c => "#" + c.map(x => Math.round(Math.max(0, Math.min(255, x))).toString(16).padStart(2, "0")).join("");
 const mixHex = (a, b, t) => { const x = hexRgb(a), y = hexRgb(b); return rgbHex(x.map((v, i) => v + (y[i] - v) * t)); };
 const lumOf = h => { const c = hexRgb(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
 const isHex = v => /^#[0-9a-f]{6}$/i.test(v || "");
 const bgOf = () => (isHex(S.bg) && S.bg.toLowerCase() !== "#0e0f11" ? S.bg.toLowerCase() : "#0f0f0f");   // #0e0f11 was Graphite before 1.30
+const accentOf = () => (isHex(S.accent) && !["#ffa53a", "#eceef2"].includes(S.accent.toLowerCase()) ? S.accent.toLowerCase() : "#ffffff");   // those two were the default and White before this look
 function applyColours(){
-  const r = document.documentElement.style, a = isHex(S.accent) ? S.accent.toLowerCase() : "#ffa53a", L = lumOf(a);
+  const r = document.documentElement.style, a = accentOf(), L = lumOf(a);
   const [ar, ag, ab] = hexRgb(a);
   r.setProperty("--a", a);
   r.setProperty("--a-ink", L > .32 ? mixHex(a, "#000000", .86) : "#ffffff");
@@ -5354,11 +5373,11 @@ function applyColours(){
   r.setProperty("--a-soft", `rgba(${ar},${ag},${ab},.28)`);
   r.setProperty("--a-dk", L > .75 ? "#1d1d1f" : L > .4 ? mixHex(a, "#000000", .28) : L > .25 ? mixHex(a, "#000000", .12) : a);
   const dark = document.documentElement.dataset.theme !== "light", bg = bgOf();
-  const keys = ["--night", "--ink", "--panel", "--panel-2", "--panel-3"];
+  const keys = ["--c0", "--night", "--ink", "--panel", "--panel-2", "--panel-3"];
   if (!dark || bg === "#0f0f0f") keys.forEach(k => r.removeProperty(k));
   else {
     const lift = bg === "#000000" ? [.07, .11, .16] : [.055, .095, .14];
-    r.setProperty("--night", bg); r.setProperty("--ink", bg);
+    r.setProperty("--c0", bg); r.setProperty("--night", bg); r.setProperty("--ink", bg);
     r.setProperty("--panel", mixHex(bg, "#ffffff", lift[0])); r.setProperty("--panel-2", mixHex(bg, "#ffffff", lift[1])); r.setProperty("--panel-3", mixHex(bg, "#ffffff", lift[2]));
   }
   renderSwatches();
@@ -5381,7 +5400,7 @@ function markSwatches(box, list, val){
   });
 }
 function renderSwatches(){
-  const a = isHex(S.accent) ? S.accent.toLowerCase() : "#ffa53a", bg = bgOf();
+  const a = accentOf(), bg = bgOf();
   const pickA = c => { S.accent = c; saveSettings(); applyColours(); }, pickB = c => { S.bg = c; saveSettings(); applyColours(); };
   // keep the colour picker element alive while it's being dragged, just update the marks
   if ($("#accentSw") && $("#accentSw").children.length) markSwatches($("#accentSw"), ACCENTS, a); else swatchSet($("#accentSw"), ACCENTS, a, pickA);

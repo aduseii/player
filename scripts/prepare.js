@@ -19,7 +19,8 @@ for (const f of ["ffmpeg-core.js", "ffmpeg-core.wasm"]) copy(nm("@ffmpeg/core/di
 
 // Fonts: same families the web page loads from Google Fonts.
 const fontSets = [
-  ["@fontsource-variable/roboto", ["wght.css"], [["Roboto Variable", "Roboto"]]],
+  ["@fontsource-variable/albert-sans", ["wght.css"], [["Albert Sans Variable", "Albert Sans"]]],
+  ["@fontsource-variable/mona-sans", ["standard.css"], [["Mona Sans Variable", "Mona Sans"]]],   // the crave name only
   ["@fontsource/figtree", ["400.css", "500.css", "600.css"], []]   // subtitles, when Netflix Sans isn't installed
 ];
 let css = "";

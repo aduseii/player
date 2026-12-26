@@ -113,6 +113,7 @@ function create({ file, seal, unseal, onPart = () => {}, agent = "Crave" }){
     const r = await once(`${a.base}/catalog/${enc(c.type)}/${enc(c.id)}${extra ? "/" + extra : ""}.json`);
     return list(r && r.metas).filter(m => m && m.id && m.name).map(m => ({ ...tile(m), type: String(m.type || c.type) }));
   }
+  const ytId = x => (/^[\w-]{6,20}$/.test(x || "") ? x : "");
   async function meta(type, id){
     // Cinemeta knows ids that start with tt; anything else belongs to the add-on that listed it
     const from = active().filter(a => gives(a, "meta", type, id) || (a.base === CINEMETA && /^tt\d/.test(id))); let m = null, bad = null;
@@ -122,6 +123,7 @@ function create({ file, seal, unseal, onPart = () => {}, agent = "Crave" }){
     const names = x => list(x).map(y => text(y, 60)).filter(Boolean).slice(0, 6), hints = m.behaviorHints || {};
     return {
       ...tile(m), id, type, background: link(m.background), logo: link(m.logo), runtime: text(m.runtime, 30), genres: names(m.genres || m.genre), about: text(m.description, 2000), cast: names(m.cast), director: names(m.director), play: text(hints.defaultVideoId, 200) || id,
+      trailer: ytId((list(m.trailerStreams)[0] || {}).ytId || (list(m.trailers)[0] || {}).source),
       videos: list(m.videos).filter(v => v && v.id).map((v, i) => ({ id: String(v.id), season: Number.isFinite(+v.season) && v.season != null ? +v.season : 1, episode: +(v.episode || v.number) || i + 1, name: text(v.name || v.title, 200), at: Date.parse(v.released || v.firstAired) || 0, thumb: link(v.thumbnail), about: text(v.overview || v.description, 600) }))
         .sort((a, b) => a.season - b.season || a.episode - b.episode)
     };
