@@ -44,7 +44,7 @@
 .or-cap>div:first-child{width:min(75ch,100%);flex:0 1 auto}
 .or-cap strong{font:700 18px/1.4 var(--f-ui);white-space:pre-wrap}
 .or-cap p{margin:4px 0 0;font-size:17px;line-height:1.45;color:rgba(255,255,255,.86);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.or-acts{display:flex;gap:24px;flex:none;padding-top:2px}
+.or-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;flex:none;padding-top:2px}
 .dv-arrow{position:absolute;z-index:3;top:4px;bottom:4px;width:calc(var(--gap) - 8px);min-width:36px;padding:0;border:0;border-radius:0;display:grid;place-items:center;background:none;color:var(--fg);cursor:pointer;opacity:0;transition:opacity .15s}
 .dv-arrow[hidden]{display:none}
 .iconbtn.dv-arrow:hover{background:none}

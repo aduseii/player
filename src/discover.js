@@ -12,7 +12,7 @@ function h(tag, props, ...kids){
   el.append(...kids.flat(9).filter(x => x != null && x !== false && x !== "")); return el;
 }
 function icon(d){ const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("class", "i"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); for (const x of d.split("|")) { const p = document.createElementNS(s.namespaceURI, "path"); p.setAttribute("d", x); s.append(p); } return s; }
-const I = { back: "M15 5l-7 7 7 7", play: "M7 4.5v15l12-7.5z", gear: "M4 7h9M17 7h3M4 17h3M11 17h9|M15 4.5v5M9 14.5v5", x: "M6 6l12 12M18 6L6 18", plus: "M12 5v14M5 12h14", check: "M5 12.5l4.5 4.5L19 7.5", dl: "M12 4v11M7 10l5 5 5-5M5 20h14", pause: "M8 5v14M16 5v14", folder: "M3 6h6l2 2h10v11H3z", up: "M6 15l6-6 6 6", down: "M6 9l6 6 6-6", left: "M15 5l-7 7 7 7", right: "M9 5l7 7-7 7" };
+const I = { back: "M15 5l-7 7 7 7", play: "M7 4.5v15l12-7.5z", again: "M4 12a8 8 0 1 0 2.6-5.9L4 8.5|M4 4v4.5h4.5", gear: "M4 7h9M17 7h3M4 17h3M11 17h9|M15 4.5v5M9 14.5v5", x: "M6 6l12 12M18 6L6 18", plus: "M12 5v14M5 12h14", check: "M5 12.5l4.5 4.5L19 7.5", dl: "M12 4v11M7 10l5 5 5-5M5 20h14", pause: "M8 5v14M16 5v14", folder: "M3 6h6l2 2h10v11H3z", up: "M6 15l6-6 6 6", down: "M6 9l6 6 6-6", left: "M15 5l-7 7 7 7", right: "M9 5l7 7-7 7" };
 const playIcon = () => { const s = icon(I.play); s.firstChild.setAttribute("fill", "currentColor"); return s; };
 const btn = (label, onclick, cls = "", more = {}) => h("button", { type: "button", class: `btn ${cls}`.trim(), onclick, ...more }, label);
 const iconBtn = (d, label, onclick, more = {}) => h("button", { type: "button", class: "iconbtn", title: label, "aria-label": label, onclick, ...more }, d === "play" ? playIcon() : icon(d));
@@ -132,7 +132,7 @@ function openRow(name, items, { big, more } = {}){
   }
   function caption(x, M){
     const v = M && x.video ? M.videos.find(y => y.id === x.video) : null, about = (v && v.about) || (M && M.about) || "";
-    cap.replaceChildren(h("div", {}, h("strong", {}, x.line || x.name), h("p", {}, [x.sub && x.sub + ".", about].filter(Boolean).join(" ") || " ")), x.acts ? h("div", { class: "or-acts" }, x.acts.map(([n, f]) => h("button", { type: "button", class: "linkbtn", onclick: f }, n))) : "");
+    cap.replaceChildren(h("div", {}, h("strong", {}, x.line || x.name), h("p", {}, [x.sub && x.sub + ".", about].filter(Boolean).join(" ") || " ")), x.acts ? h("div", { class: "or-acts" }, x.main ? act("play", x.main, "", x.go, { class: "ta main" }) : null, x.over ? act(I.again, "Start again", "", x.over) : null, x.acts.map(([n, f]) => h("button", { type: "button", class: "linkbtn", onclick: f }, n))) : "");
   }
   fill(items || []); return { el, fill, recolour: () => { if (big && el.art) tint(el.art); } };
 }
@@ -144,9 +144,9 @@ function continueItems(type, again){
   const drop = e => () => { e.hide = true; C.changed(); again(); }, openT = t => goTitle({ id: t.id, type: t.type, name: t.name, poster: t.poster }), out = [];
   for (const x of resumeList(type || "")) { const n = x.next || x.t, sh = n.season != null;
     out.push({ at: x.e.updated, key: x.e.id, m: { type: x.t.type, id: x.t.id }, video: x.next ? x.next.id : x.t.video, name: x.t.name, poster: x.t.poster, art: x.t.art, part: x.part, line: sh ? `Season ${n.season}, Episode ${n.episode}${n.label || n.name && n !== x.t ? "  " + (n.label || n.name) : ""}` : x.t.name,
-      sub: x.next ? "Next episode" : minsLeft(x.e), go: () => (x.next ? playNext(x.t) : resume(x.e)), acts: [[sh ? "All episodes" : "Details", () => openT(x.t)], ["Remove", drop(x.e)]] }); }
+      sub: x.next ? "Next episode" : minsLeft(x.e), main: x.next ? `Play S${n.season} E${n.episode}` : "Resume", over: x.next ? null : () => resume(x.e, 0), go: () => (x.next ? playNext(x.t) : resume(x.e)), acts: [[sh ? "All episodes" : "Details", () => openT(x.t)], ["Remove", drop(x.e)]] }); }
   if (!type) for (const e of C.library()) if (!e.title && !e.hide && !e.done && e.pos > 5 && (!e.dur || e.pos < e.dur - 30))
-    out.push({ at: e.updated || 0, key: e.id, name: C.label(e), poster: "", art: C.thumb(e), part: e.dur ? e.pos / e.dur : 0, line: C.label(e), sub: e.dur ? minsLeft(e) : "", go: () => C.playEntry(e, e.pos), acts: [["Start over", () => C.playEntry(e, 0)], ["Remove", drop(e)]] });
+    out.push({ at: e.updated || 0, key: e.id, name: C.label(e), poster: "", art: C.thumb(e), part: e.dur ? e.pos / e.dur : 0, line: C.label(e), sub: e.dur ? minsLeft(e) : "", main: "Resume", over: () => C.playEntry(e, 0), go: () => C.playEntry(e, e.pos), acts: [["Remove", drop(e)]] });
   return out.sort((a, b) => b.at - a.at).slice(0, 20);
 }
 function goTitle(m, video){ C.closeSearch(); const fromHome = root.closest(".view").hidden; if (fromHome) C.show(); if (fromHome) while (stack.length > 1) stack.pop(); const p = titlePage(m, video); p.home = fromHome; open(p); }
@@ -231,6 +231,7 @@ function filesPage(item){
 /* ---------------- a title ---------------- */
 const act = (d, label, note, onclick, more = {}) => h("button", { type: "button", class: "ta", onclick, ...more }, d === "play" ? playIcon() : icon(d), h("span", {}, label), note ? h("em", {}, note) : null);
 const bestOf = r => { const s = r && r.rows[0]; return s ? [resName(s.res), s.audio.find(a => /atmos/i.test(a)) || s.hdr[0] || s.audio[0]].filter(Boolean).join(", ") : ""; };
+const startAgain = e => act(I.again, "Start again", "", () => resume(e, 0));
 const versions = r => (r && r.rows.length ? `${r.rows.length} version${r.rows.length > 1 ? "s" : ""}${r.waiting && r.waiting.length ? " so far" : ""}` : r && !(r.waiting || []).length ? "None found" : "Looking…");
 const facts = M => h("p", { class: "dv-facts" }, [M.year.replace(/[-–]$/, " to now").replace(/-/, "–"), M.runtime.replace(/^(\d+) min$/, (x, n) => (n >= 60 ? `${Math.floor(n / 60)}h ${n % 60}m` : x)), M.genres.slice(0, 2).join(", "), M.rating && `IMDb ${M.rating}`].filter(Boolean).map(x => h("span", {}, x)));
 const short = t => { const s = String(t || "").replace(/&amp;/g, "&"); if (s.length < 320) return s; const c = s.slice(0, 320), i = c.lastIndexOf(". "); return i > 120 ? c.slice(0, i + 1) : c.replace(/\s\S*$/, "") + "…"; };
@@ -253,8 +254,8 @@ function titlePage(m, at){
   function head(){
     if (!M) return; words.replaceChildren(facts(M), M.about ? h("p", { class: "dv-about" }, short(M.about)) : "", M.cast.length ? h("p", { class: "dv-cast" }, "With " + M.cast.slice(0, 3).join(", ")) : "");
     const kept = inList(M.id), list = [];
-    if (M.videos.length) { const v = upNext(); if (v) { const e = entryOf(v.id), p = left(e); list.push(act("play", `${p ? "Resume" : "Play"} S${v.season} E${v.episode}`, p ? minsLeft(e) : "", () => (p ? resume(e) : playBest(M, v)), { class: "ta main" }), act(I.down, "Picture quality", "", () => open(episodePage(M, v)))); } }
-    else { const e = entryOf(M.play), p = left(e), r = src && src.now(); list.push(act("play", p ? `Resume at ${C.fmt(e.pos)}` : "Play", p ? minsLeft(e) : saved(M.play) ? "Saved on this PC" : bestOf(r), () => (p ? resume(e) : saved(M.play) ? playSaved(saved(M.play)) : src.first()), { class: "ta main" }), DL && DL.action(M, null), act(I.down, "Picture quality", versions(r), () => { shown1 = !shown1; src.el.hidden = !shown1; head(); if (shown1) src.el.scrollIntoView({ block: "start", behavior: "smooth" }); }, { "aria-expanded": String(shown1) })); }
+    if (M.videos.length) { const v = upNext(); if (v) { const e = entryOf(v.id), p = left(e); list.push(act("play", `${p ? "Resume" : "Play"} S${v.season} E${v.episode}`, p ? minsLeft(e) : "", () => (p ? resume(e) : playBest(M, v)), { class: "ta main" }), p && startAgain(e), act(I.down, "Picture quality", "", () => open(episodePage(M, v)))); } }
+    else { const e = entryOf(M.play), p = left(e), r = src && src.now(); list.push(act("play", p ? `Resume at ${C.fmt(e.pos)}` : "Play", p ? minsLeft(e) : saved(M.play) ? "Saved on this PC" : bestOf(r), () => (p ? resume(e) : saved(M.play) ? playSaved(saved(M.play)) : src.first()), { class: "ta main" }), p && startAgain(e), DL && DL.action(M, null), act(I.down, "Picture quality", versions(r), () => { shown1 = !shown1; src.el.hidden = !shown1; head(); if (shown1) src.el.scrollIntoView({ block: "start", behavior: "smooth" }); }, { "aria-expanded": String(shown1) })); }
     list.push(act(kept ? I.check : I.plus, kept ? "In my list" : "Add to my list", "", () => { toggleMine(M); head(); }, { "aria-pressed": String(kept) })); if (M.trailer) list.push(act("play", "Trailer", "Opens YouTube", () => C.openLink("https://www.youtube.com/watch?v=" + M.trailer)));
     const f = acts.contains(document.activeElement) ? [...acts.children].indexOf(document.activeElement) : -1; acts.replaceChildren(...list.filter(Boolean)); if (f >= 0 && acts.children[f]) acts.children[f].focus({ preventScroll: true });
   }
@@ -294,7 +295,7 @@ function titlePage(m, at){
 }
 function episodePage(M, v){
   const acts = h("div", { class: "dv-acts" }), src = sources(M, v, () => head()), art = M.background || v.thumb;
-  const head = () => { const e = entryOf(v.id), p = left(e); acts.replaceChildren(act("play", p ? `Resume at ${C.fmt(e.pos)}` : "Play", p ? minsLeft(e) : saved(v.id) ? "Saved on this PC" : bestOf(src.now()), () => (p ? resume(e) : saved(v.id) ? playSaved(saved(v.id)) : src.first()), { class: "ta main" }), ...(DL ? [DL.action(M, v)] : [])); };
+  const head = () => { const e = entryOf(v.id), p = left(e); acts.replaceChildren(act("play", p ? `Resume at ${C.fmt(e.pos)}` : "Play", p ? minsLeft(e) : saved(v.id) ? "Saved on this PC" : bestOf(src.now()), () => (p ? resume(e) : saved(v.id) ? playSaved(saved(v.id)) : src.first()), { class: "ta main" }), ...(p ? [startAgain(e)] : []), ...(DL ? [DL.action(M, v)] : [])); };
   const hero = heroOf([h("div", { class: "dv-title small" }, logo(M.logo, M.name)), h("div", { class: "dv-words" }, h("h1", {}, v.name || `Episode ${v.episode}`), h("p", { class: "dv-facts" }, h("span", {}, `Season ${v.season}, Episode ${v.episode}`), v.at ? h("span", {}, day(v.at)) : null), v.about ? h("p", { class: "dv-about" }, short(v.about)) : null), acts]); hero.set(art); head();
   return { kind: "series", art, video: v.id, el: h("div", { class: "dv dv-tp" }, hero.el, h("div", { class: "dv-below" }, src.el)), again: () => { head(); src.back(); }, head, leave: src.end };
 }
