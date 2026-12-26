@@ -99,3 +99,12 @@
 .src .empty{color:rgba(255,255,255,.92)}
 .src .hart::after{content:"";position:absolute;left:0;right:0;top:0;bottom:0;background:rgba(10,12,16,.68)}
 .src .sr .cp,.src .sr .tag,.src .notes,.src .meta{color:rgba(255,255,255,.8)}.src .sr.foc .cp,.src .sr.foc .tag{color:inherit}
+
+/* From the button to the film: the page stays with its name and picture, and a thin line runs until the film moves. */
+.over.cover{z-index:4;transition:opacity .4s}.over.cover.gone{opacity:0}
+.plain .meta,.plain .plot,.plain .cast,.plain .btns,.plain .low{visibility:hidden}
+.cover .wait{margin-top:1.6rem;animation:come .3s}.cover .wait p{font-weight:600;font-size:1.5rem}
+.cover .run{position:relative;height:.35rem;width:26rem;margin-top:1.2rem;border-radius:.2rem;background:rgba(255,255,255,.25);overflow:hidden}
+.cover .run i{position:absolute;left:0;top:0;bottom:0;width:30%;border-radius:inherit;background:var(--skim);animation:run 1.3s ease-in-out infinite alternate}
+@keyframes run{to{transform:translateX(233%)}}@keyframes come{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.cover .run i,.cover .wait{animation:none}.cover .run i{width:100%}}
