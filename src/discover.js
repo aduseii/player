@@ -351,38 +351,55 @@ function titleOf(M, v){ return { type: M.type, id: M.id, name: M.name, poster: M
 const nameOf = t => (t.season != null ? `${t.name} ${tag(t)}${t.label ? " " + t.label : ""}` : [t.name, /^\d{4}/.test(t.year || "") && `(${t.year.slice(0, 4)})`].filter(Boolean).join(" "));
 let playing = null; // { video, others(): every other source in the order to try them, tried: links already used }
 function start(t, s, others, at, tried = new Set()){
-  playing = { video: t.video, others, tried: tried.add(s.url) }; const title = { ...t, was: { binge: s.binge, group: s.group, res: s.res, source: s.source } }, n = t.next && !(t.next.at > Date.now()) ? t.next : null;
+  if (front) front.sent = true; playing = { video: t.video, others, tried: tried.add(s.url) }; const title = { ...t, was: { binge: s.binge, group: s.group, res: s.res, source: s.source } }, n = t.next && !(t.next.at > Date.now()) ? t.next : null;
   C.play({ id: "title:" + t.video, url: s.url, headers: s.headers, name: nameOf(t), release: s.file, title }, at, n && { name: nameOf({ ...t, season: n.season, episode: n.episode, label: n.name }), open: () => playNext(title), warm: () => ask("best", t.type, n.id, title.was).catch(() => {}) });
 }
 // a row's own spare copies first, then the rows below it, then the ones above
 function order(rows, s){ const i = rows.findIndex(r => r.url === s.url), l = i < 0 ? rows : [rows[i], ...rows.slice(i + 1), ...rows.slice(0, i)]; return [...(s.spares || []), ...l.flatMap(r => [r, ...r.spares])]; }
 let looking = 0;
+// Stands in front from the button until the film moves: the title's page (or its picture, from Home), with a line under the name.
+let front = null;
+function cover(t, at){
+  if (front || !t || t.type === "file") return; const v = document.querySelector("#stage video"), p = top(), here = p && p.full && !root.closest(".view").hidden, note = [t.season != null && `S${t.season} E${t.episode}`, at > 5 ? `From ${C.fmt(at)}` : "Starting"].filter(Boolean).join(" · ");
+  let hero; if (here) { hero = p.el.querySelector(".dv-hero").cloneNode(true); hero.querySelectorAll(".dv-low,.dv-words,.dv-acts").forEach(x => x.remove()); hero.querySelector(".dv-back")?.style.setProperty("visibility", "hidden"); }
+  else { hero = heroOf([h("div", { class: "dv-title" }, logo("", t.name))]).el; hero.querySelector(".dv-back")?.style.setProperty("visibility", "hidden"); if (t.art) hero.querySelector(".dv-art").append(h("img", { alt: "", class: "ok", src: t.art })); }
+  hero.querySelector(".dv-info").append(h("div", { class: "dv-start", role: "status" }, h("p", {}, note), h("div", { class: "run" }, h("i"))));
+  const el = h("div", { class: "dv-cover" }, hero), from = Date.now(), old = v.currentSrc, shot = v.currentTime; if (here) el.style.setProperty("--y", `${-scrollY}px`);
+  const f = front = { el, off(){ if (front !== f) return; front = null; clearInterval(f.i); removeEventListener("keydown", f.key, true); document.body.classList.remove("covered"); el.classList.add("gone"); setTimeout(() => el.remove(), 450); }, key: e => { if (e.key === "Escape") { looking++; f.off(); } } };
+  // the film counts once it is the new one, at its spot, and not waiting for sound; a failure or 20 seconds takes this away too
+  let ready = 0; f.i = setInterval(() => { const stage = document.getElementById("stage"), on = f.sent && v.readyState >= 3 && !v.seeking && !stage.classList.contains("sound-wait"); ready = on ? ready || Date.now() : 0;
+    if ((ready && !v.paused && v.currentTime > (f.t || 0)) || (ready && Date.now() - ready > 1200) || !document.getElementById("errbox").hidden || Date.now() - from > (f.sent ? 20000 : 45000)) f.off(); else if (ready && !f.t) f.t = v.currentTime; }, 80);
+  addEventListener("keydown", f.key, true); document.body.classList.add("covered"); (document.fullscreenElement || document.body).append(el);
+}
+const uncover = () => { if (front) front.off(); };
+const spotOf = (t, at) => { if (at != null) return at; const e = entryOf(t.video); return e && left(e) ? e.pos : 0; };
 // A saved file plays under the same name as the stream would, so the place it was left at and the next episode carry over.
 function playSaved(d, at){
-  looking++; playing = null; const t = d.title, n = t.next && !(t.next.at > Date.now()) ? t.next : null;
+  looking++; playing = null; const t = d.title; cover(t, spotOf(t, at)); if (front) front.sent = true; const n = t.next && !(t.next.at > Date.now()) ? t.next : null;
   C.play({ id: t.type === "file" ? t.video : "title:" + t.video, path: d.path, name: nameOf(t), release: d.file, title: t }, at, n && { name: nameOf({ ...t, season: n.season, episode: n.episode, label: n.name }), open: () => playNext(t), warm: () => {} });
 }
 async function findAndPlay(t, was, at){
   if (saved(t.video)) return playSaved(saved(t.video), at);
-  const me = ++looking; C.toast(`Finding ${t.season != null ? `S${t.season} E${t.episode}` : "a source"}…`);
+  const me = ++looking; cover(t, spotOf(t, at)); if (!front) C.toast(`Finding ${t.season != null ? `S${t.season} E${t.episode}` : "a source"}…`);
   try {
-    if (!state) await refreshState(ask("state")); if (!state.addons.some(a => a.on && a.streams)) { C.show(); C.toast("Add an add-on that finds sources first.", true); return; }
+    if (!state) await refreshState(ask("state")); if (!state.addons.some(a => a.on && a.streams)) { uncover(); C.show(); C.toast("Add an add-on that finds sources first.", true); return; }
     const r = await ask("streams", t.type, t.video), pick = was ? (await ask("best", t.type, t.video, was)).pick : r.rows[0]; if (me !== looking) return;
-    if (!pick) { C.toast(`No source found for ${nameOf(t)}.`, true); return; }
+    if (!pick) { uncover(); C.toast(`No source found for ${nameOf(t)}.`, true); return; }
     const row = r.rows.find(x => x.url === pick.url) || r.rows[0]; start(t, row, () => order(r.rows, row), at);
-  } catch (e) { if (me === looking) C.toast(e.message, true); }
+  } catch (e) { if (me === looking) { uncover(); C.toast(e.message, true); } }
 }
 const playBest = (M, v) => { const e = C.entries().filter(x => x.title.id === M.id && x.title.was).sort((a, b) => b.updated - a.updated)[0]; return findAndPlay(titleOf(M, v), e && e.title.was); };
 async function playNext(t){
-  if (!t.next) return; if (saved(t.next.id)) return playSaved(saved(t.next.id)); let M; try { M = await ask("meta", t.type, t.id); } catch (e) { C.toast(e.message, true); return; }
-  const v = M.videos.find(x => x.id === t.next.id); if (v) findAndPlay(titleOf(M, v), t.was);
+  if (!t.next) return; if (saved(t.next.id)) return playSaved(saved(t.next.id)); cover({ ...t, ...t.next }, 0); let M; try { M = await ask("meta", t.type, t.id); } catch (e) { uncover(); C.toast(e.message, true); return; }
+  const v = M.videos.find(x => x.id === t.next.id); if (v && front) findAndPlay(titleOf(M, v), t.was); else uncover();
 }
 async function resume(e, at){
   let t = e.title; if (saved(t.video)) return playSaved(saved(t.video), at);
   if (t.type === "file") { ask("cloudOpen", t.item, t.ref).then(url => C.play({ id: e.id, url, name: e.name, release: t.name, title: t }, at), x => C.toast(x.message, true)); return; }
+  cover(t, spotOf(t, at)); const me = front;
   // left off on another device: fill in what only the title's own page says
   if (t.season != null && t.next === undefined) try { const M = await ask("meta", t.type, t.id), v = M.videos.find(x => x.id === t.video); if (v) t = { ...titleOf(M, v), was: t.was }; } catch {}
-  findAndPlay(t, t.was, at);
+  if (front === me) findAndPlay(t, t.was, at);
 }
 // The next source for what is playing. With look, only says whether there is one.
 function another(t, look){ const p = playing && playing.video === t.video ? playing : null, s = p && p.others().find(x => !p.tried.has(x.url)); if (look) return !!s; if (s) start(t, s, p.others, undefined, p.tried); }
@@ -399,13 +416,13 @@ const SORTS = [["best", "Best first"], ["big", "Largest first"], ["small", "Smal
 function sources(M, v, told = () => {}){
   const el = h("section", { class: "dv-src" }), t = titleOf(M, v); let r = null, only = null, files = C.store.get("dvfiles", false), wantFirst = false, token = 0, gone = false;
   const has = () => state.addons.some(a => a.on && a.streams);
-  function go(s){ start(t, s, () => order(r ? r.rows : [], s)); }   // r keeps filling up while the first one already plays
+  function go(s){ cover(t, spotOf(t)); start(t, s, () => order(r ? r.rows : [], s)); }   // r keeps filling up while the first one already plays
   function row(s){
     const words = [...s.hdr, ...s.audio.slice(0, 2), s.source].filter(Boolean), from = [...new Set([s.from, ...s.spares.map(x => x.from)])], langs = s.langs.filter(l => l !== "en" || s.langs.length > 1).map(l => { try { return new Intl.DisplayNames(["en"], { type: "language" }).of(l); } catch { return l; } });
     return h("button", { type: "button", class: `dv-s${s.cached === false ? " wait" : ""}`, onclick: () => go(s), title: s.file || s.name }, h("b", { class: "dv-res" }, resName(s.res)), h("span", { class: "dv-sm" }, h("span", { class: "dv-st" }, words.length ? words.join(", ") : s.name.replace(/\s+/g, " ") || "Video"), h("span", { class: "dv-sf" }, [`From ${from.join(" and ")}`, langs.slice(0, 4).join(", "), files && s.codec, s.spares.length && `${s.spares.length} spare ${s.spares.length > 1 ? "copies" : "copy"}`].filter(Boolean).join(", ")), files ? h("span", { class: "dv-sf" }, s.file || s.about.replace(/\s+/g, " ")) : null), h("span", { class: "dv-sz" }, size(s.size), s.cached === false ? h("small", {}, "Not ready yet") : ""));
   }
   function show(x){
-    if (gone) return; r = x; told(); if (wantFirst && x.rows.length && x.rows[0].cached !== false) { wantFirst = false; go(x.rows[0]); }
+    if (gone) return; r = x; told(); if (wantFirst && !front) wantFirst = false; if (wantFirst && x.rows.length && x.rows[0].cached !== false) { wantFirst = false; go(x.rows[0]); }
     const all = x.rows, kinds = [...new Set(all.map(s => s.res))].sort((a, b) => b - a); if (only != null && !kinds.includes(only)) only = null; const rows = only == null ? all : all.filter(s => s.res === only);
     const gone1 = Object.entries(x.hidden), busy = x.waiting && x.waiting.length;
     el.replaceChildren(h("div", { class: "dv-bar" }, h("h2", {}, "Picture quality"), kinds.length > 1 ? h("div", { class: "seg", role: "radiogroup", "aria-label": "Resolution" }, [null, ...kinds].map(k => h("button", { type: "button", role: "radio", "aria-checked": String(k === only), onclick: () => { only = k; show(r); } }, k == null ? `All ${all.length}` : resName(k)))) : null, h("span", { class: "grow" }), h("button", { type: "button", class: "linkbtn", onclick: () => { files = !files; C.store.set("dvfiles", files); show(r); } }, files ? "Hide file names" : "Show file names"), h("select", { "aria-label": "Order", onchange: async e => { await refreshState(ask("prefs", { sort: e.target.value })); show(await ask("again")); } }, SORTS.map(([id, n]) => h("option", { value: id, selected: state.prefs.sort === id }, n))), iconBtn(I.gear, "Source settings", () => open(setupPage()))),
@@ -413,7 +430,7 @@ function sources(M, v, told = () => {}){
       rows.length ? h("div", { class: "dv-list" }, rows.slice(0, 150).map(row)) : busy ? "" : h("div", { class: "blank" }, h("strong", {}, x.found ? "Every source is hidden by your settings" : "No sources found"), x.found ? "Change what is shown under Source settings." : x.failed.length ? "" : "Your add-ons have nothing for this one yet."),
       busy ? loading(`Waiting for ${x.waiting.join(", ")}…`) : x.failed.length ? btn("Try again", load, "sm") : "",
       !busy && gone1.length ? h("p", { class: "dv-foot" }, `Hidden by your settings: ${gone1.map(([why, n]) => `${why} (${n})`).join(", ")}.`) : "", !busy && x.unusable ? h("p", { class: "dv-foot" }, `${x.unusable} more ${x.unusable > 1 ? "are" : "is"} torrent-only. Those need a debrid account set up inside the add-on.`) : "");
-    if (wantFirst && !busy) { wantFirst = false; if (all.length) go(all[0]); else C.toast("No source found.", true); }
+    if (wantFirst && !busy) { wantFirst = false; if (all.length) go(all[0]); else { uncover(); C.toast("No source found.", true); } }
   }
   async function load(){
     if (!has()) { r = null; el.replaceChildren(welcome(() => load())); return; }
@@ -421,7 +438,7 @@ function sources(M, v, told = () => {}){
     try { const x = await ask("streams", M.type, t.video, me); if (token === me) show(x); } catch (e) { if (token === me) el.replaceChildren(h("p", { class: "dv-note bad" }, e.message), btn("Try again", load, "sm")); } live.delete(me);
   }
   load();
-  return { el, has, now: () => r, first: () => { if (!has()) { el.hidden = false; el.scrollIntoView({ block: "center" }); return; } if (r && r.rows.length) go(r.rows[0]); else if (r && !(r.waiting || []).length) C.toast("No source found.", true); else { wantFirst = true; C.toast("Finding the best source…"); } }, back: () => { load(); }, end: () => { gone = true; live.delete(token); token = -1; } };
+  return { el, has, now: () => r, first: () => { if (!has()) { el.hidden = false; el.scrollIntoView({ block: "center" }); return; } if (r && r.rows.length) go(r.rows[0]); else if (r && !(r.waiting || []).length) C.toast("No source found.", true); else { wantFirst = true; cover(t, spotOf(t)); } }, back: () => { load(); }, end: () => { gone = true; live.delete(token); token = -1; } };
 }
 
 /* ---------------- add-ons and settings ---------------- */

@@ -213,3 +213,12 @@
   .ta{height:46px;padding:0 16px;font-size:17px}
   .dv-low{padding-top:20px}
 }
+
+/* From the button to the film: the title's page stays with its name and picture, and a thin line runs until the film moves */
+.dv-cover{position:fixed;inset:0;z-index:20;overflow:hidden;background:#000;color:#fff;transition:opacity .4s}.dv-cover.gone{opacity:0;pointer-events:none}
+.dv-cover .dv-hero{margin:var(--y,0px) 0 0}
+.dv-start{margin-top:18px;animation:dv-come .3s}.dv-start p{margin:0;font-weight:600;font-size:18px}
+.dv-start .run{position:relative;height:4px;width:320px;margin-top:14px;border-radius:2px;background:rgba(255,255,255,.25);overflow:hidden}
+.dv-start .run i{position:absolute;left:0;top:0;bottom:0;width:30%;border-radius:inherit;background:var(--skim);animation:dv-run 1.3s ease-in-out infinite alternate}
+@keyframes dv-run{to{transform:translateX(233%)}}@keyframes dv-come{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.dv-start,.dv-start .run i{animation:none}.dv-start .run i{width:100%}}
