@@ -49,14 +49,10 @@
     };
   }
 
-  // For a mouse, a finger or the Tab key. of(element): what it belongs to that can be chosen, or null for none or where it should stay quiet. back(control): whether it goes back.
+  // For clicks, a finger or the Tab key. Moving the mouse over things is silent, on purpose. of(element): what it belongs to that can be chosen, or null for none or where it should stay quiet. back(control): whether it goes back.
   function pointer(play, { of, back = () => false, doc = root.document }) {
-    let on = null, x = 0, y = 0;
-    doc.addEventListener('pointermove', (e) => { // only when the mouse itself moves, not when a list scrolls under it
-      if (e.pointerType !== 'mouse' || (e.screenX === x && e.screenY === y)) return; x = e.screenX; y = e.screenY; const c = of(e.target); if (c === on) return; on = c; if (c && !e.buttons) play('move');
-    }, { passive: true, capture: true });
     doc.addEventListener('click', (e) => { if (!e.isTrusted) return; const c = of(e.target); if (c) play(back(c) ? 'back' : 'ok'); }, true);
-    doc.addEventListener('focusin', (e) => { const c = of(e.target); if (c && c !== on && e.target.matches(':focus-visible') && tab) play('move'); });
+    doc.addEventListener('focusin', (e) => { const c = of(e.target); if (c && e.target.matches(':focus-visible') && tab) play('move'); });
     let tab = false; doc.addEventListener('keydown', (e) => { tab = e.key === 'Tab' || e.key.startsWith('Arrow'); }, true); doc.addEventListener('pointerdown', () => { tab = false; }, true);
   }
 
