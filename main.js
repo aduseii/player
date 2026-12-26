@@ -418,7 +418,9 @@ const NET_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KH
 /* ---------- stream cache: links play through a local server that reads ahead with several connections ---------- */
 let scache = null;
 const streamCache = () => scache || (scache = require("./streamcache").create({ ua: NET_UA }));
-ipcMain.handle("stream-open", async (_e, url) => { try { const c = streamCache(); c.closeAll(); return await c.open(url); } catch (e) { return { error: e.message }; } });
+// Some add-on links only answer with certain headers (a referrer, for example); names and values are checked before use.
+const cleanHeaders = h => Object.fromEntries(Object.entries(h && typeof h === "object" ? h : {}).filter(([k, x]) => /^[\w-]{1,60}$/.test(k) && !/^(host|range|content-length|connection)$/i.test(k) && typeof x === "string" && /^[\t\x20-\x7e]{0,2000}$/.test(x)));
+ipcMain.handle("stream-open", async (_e, url, headers) => { try { const c = streamCache(); c.closeAll(); return await c.open(url, cleanHeaders(headers)); } catch (e) { return { error: e.message }; } });
 ipcMain.handle("stream-close-all", () => { if (scache) scache.closeAll(); });
 ipcMain.handle("stream-stats", (_e, id) => scache ? scache.stats(id) : null);
 const netIn = input => /^https?:/i.test(String(input || "")) ? ["-user_agent", NET_UA, "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_on_network_error", "1", "-reconnect_on_http_error", "5xx", "-reconnect_delay_max", "8", "-rw_timeout", "30000000"] : [];
@@ -611,6 +613,17 @@ ipcMain.handle("sub-start", async (e, { id, input, track, start, dur, format }) 
 });
 ipcMain.handle("sub-stop", (_e, id) => { const j = sstreams.get(id); if (j) { j.stopped = true; try { j.proc && j.proc.kill(); } catch {} } });
 ipcMain.handle("sub-stop-all", () => { for (const j of sstreams.values()) { j.stopped = true; try { j.proc && j.proc.kill(); } catch {} } sstreams.clear(); });
+
+/* ---------- movies and shows (addons.js does the work; the screens are src/discover.js) ---------- */
+// The add-on links and debrid keys are logins: the file is encrypted with Windows' own protection.
+let addonsMod = null;
+const titles = () => addonsMod || (addonsMod = require("./addons").create({
+  file: path.join(app.getPath("userData"), "addons.dat"), agent: "Crave/" + app.getVersion(),
+  seal: s => safeStorage.isEncryptionAvailable() ? Buffer.concat([Buffer.from("E"), safeStorage.encryptString(s)]) : Buffer.from("P" + s),
+  unseal: b => b[0] === 69 ? safeStorage.decryptString(b.subarray(1)) : b.subarray(1).toString("utf8"),
+  onPart: p => { if (win && !win.isDestroyed()) win.webContents.send("discover-part", p); }
+}));
+ipcMain.handle("discover", (_e, name, ...args) => titles().handle(String(name), ...args));
 
 /* ---------- live TV (livetv.js does the work; the screens are app/live/) ---------- */
 let liveMod = null;

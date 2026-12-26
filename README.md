@@ -30,6 +30,7 @@ You need [Node.js](https://nodejs.org) 20 or newer.
 - `scripts/prepare.js` turns it into `app/index.html`, swapping online libraries for local copies so the app works offline.
 - `main.js` runs the window, local file server, bundled ffmpeg, torrent engine, screenshot saving and updates.
 - `livetv.js` is the live TV engine: one connection to the provider, playback, and recording. `scripts/test-live.js` checks it, and the release build runs that before publishing.
+- `addons.js` is the engine for Movies & shows: it speaks the Stremio add-on protocol to the add-ons you add, and lists the files in your own Real-Debrid or TorBox account. `streams.js` reads, merges, filters and sorts what they find. `src/discover.js` and `src/discover.css` are the screens. `scripts/test-addons.js` checks the engine against pretend add-ons (`scripts/mock-addons.js`), and the release build runs it.
 - `tvshots.js` collects screenshots taken on the Fire TV over the home network while Crave is open. The TV's half is `Shots.java` in aduseii/crave-live-tv; `player/test/shots.js` there checks both together.
 - `live/` holds the Live TV screens, built from `player/` in aduseii/crave-live-tv. Change them there, then copy the build here.
 - `preload.js` is the small bridge the page uses to reach those (`window.craveNative`).
@@ -39,6 +40,7 @@ You need [Node.js](https://nodejs.org) 20 or newer.
 
 ## Notes
 
+- Movies & shows comes with no sources, only Cinemeta (Stremio's public list of titles). Your add-on links and debrid keys are kept in `%APPDATA%\Crave\addons.dat`, encrypted by Windows for your account; the page and the library never hold them, so a saved film finds a fresh link each time it is resumed.
 - The installer isn't code-signed, so Windows SmartScreen warns on first install ("More info → Run anyway"). Updates install without that prompt.
 - The portable exe can't replace itself; it shows a download link when a new version is out.
 - Screenshots save to `Pictures\Crave` and clips to `Videos\Crave Clips` (both changeable in Settings).

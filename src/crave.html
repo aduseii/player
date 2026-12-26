@@ -1116,6 +1116,7 @@ html[data-look="tv"] .tab[aria-selected="true"] .count{color:color-mix(in srgb,v
     <button class="tab home-tab" id="homeTab" title="Back to Home">Home</button>
     <button class="tab" role="tab" data-view="board" aria-selected="true">Watch</button>
     <button class="tab" role="tab" data-view="live" id="liveTab" aria-selected="false" hidden>Live TV</button>
+    <button class="tab" role="tab" data-view="discover" id="discoverTab" aria-selected="false" hidden>Movies &amp; shows</button>
     <button class="tab" role="tab" data-view="library" aria-selected="false">Library <span class="count" id="libCount">0</span></button>
     <button class="tab" role="tab" data-view="shots" aria-selected="false">Shots <span class="count" id="shotCount">0</span></button>
     <button class="tab" role="tab" data-view="settings" aria-selected="false">Settings</button>
@@ -1176,6 +1177,7 @@ html[data-look="tv"] .tab[aria-selected="true"] .count{color:color-mix(in srgb,v
                   <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>
                   <input id="homeQ" type="text" spellcheck="false" placeholder="Search your videos, or paste a link to play" aria-label="Search your videos, or paste a link to play">
                 </form>
+                <button class="btn home-live" id="homeDiscover" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M8 5v14M16 5v14M3.5 12H8M16 12h4.5"/></svg>Movies &amp; shows</button>
                 <button class="btn home-live" id="homeLive" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="12.5" rx="2.5"/><path d="M8.5 3 12 7l3.5-4"/></svg>Live TV</button>
                 <button class="btn primary" id="homeOpen"><svg class="i"><use href="#i-folder"/></svg>Open file</button>
                 <button class="iconbtn home-app" id="homeApp" title="Library, Shots, Settings and more" aria-label="Library, Shots, Settings and more"><svg class="i" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg></button>
@@ -1192,7 +1194,7 @@ html[data-look="tv"] .tab[aria-selected="true"] .count{color:color-mix(in srgb,v
           <div class="flash" id="flash"></div>
           <div class="tstats mono" id="tstats" hidden></div>
           <div class="errbox" id="errbox" hidden>
-            <div><h3 id="errTitle">Can't play this</h3><p id="errText"></p><button class="btn sm" id="errClose">Dismiss</button></div>
+            <div><h3 id="errTitle">Can't play this</h3><p id="errText"></p><button class="btn sm primary" id="errOther" hidden>Try another source</button> <button class="btn sm" id="errClose">Dismiss</button></div>
           </div>
           <div class="drop-hint" id="dropHint" hidden>Drop to play</div>
           <div class="banners" id="banners"></div>
@@ -1282,6 +1284,7 @@ html[data-look="tv"] .tab[aria-selected="true"] .count{color:color-mix(in srgb,v
               <button class="pill" id="nowClip"><svg class="i"><use href="#i-cut"/></svg>Clip</button>
               <button class="pill" id="nowFind" hidden><svg class="i"><use href="#i-cc"/></svg>Find subtitles</button>
               <button class="pill" id="subBtn"><svg class="i"><use href="#i-plus"/></svg>Add subtitles</button>
+              <button class="pill" id="sourcesBtn" hidden><svg class="i"><use href="#i-panel"/></svg>Change source</button>
               <button class="pill" id="copyLinkBtn"><svg class="i"><use href="#i-copy"/></svg>Copy link</button>
               <button class="pill icon" id="stopBtn" title="Close video" aria-label="Close video"><svg class="i"><use href="#i-x"/></svg></button>
             </div>
@@ -1294,6 +1297,9 @@ html[data-look="tv"] .tab[aria-selected="true"] .count{color:color-mix(in srgb,v
 
   <!-- ================= LIVE TV (its screens are app/live/, loaded the first time it opens) ================= -->
   <section class="view" id="view-live" hidden></section>
+
+  <!-- ================= MOVIES AND SHOWS (its screens are src/discover.js, desktop app only) ================= -->
+  <section class="view" id="view-discover" hidden></section>
 
   <!-- ================= LIBRARY ================= -->
   <section class="view" id="view-library" hidden>
@@ -1605,7 +1611,7 @@ function detect(raw){
   if (p.endsWith(".mpd")) return { kind:"dash", url:href };
   return { kind:"direct", url:href };
 }
-const KIND_LABEL = { direct:"Video", hls:"HLS", dash:"DASH", torrent:"Torrent", file:"Local file", page:"Web page", bad:"?" };
+const KIND_LABEL = { title:"Movies & shows", direct:"Video", hls:"HLS", dash:"DASH", torrent:"Torrent", file:"Local file", page:"Web page", bad:"?" };
 function nameFromUrl(url, kind){
   if (kind === "torrent"){ const m = url.match(/[?&]dn=([^&]+)/); if (m) try { return decodeURIComponent(m[1].replace(/\+/g, " ")); } catch {} const h = url.match(/btih:([a-z0-9]+)/i); return h ? "Torrent " + h[1].slice(0, 8) : "Torrent"; }
   try { const u = new URL(url); const last = decodeURIComponent(u.pathname.split("/").filter(Boolean).pop() || u.hostname); return last.replace(/\.(m3u8|mpd)$/i, "") === "master" || last === "index.m3u8" || last === "playlist.m3u8" ? u.hostname : last; } catch { return url; }
@@ -1645,27 +1651,31 @@ function teardown(){
 function showError(title, text){
   $("#spinner").hidden = true;
   $("#errTitle").textContent = title; $("#errText").textContent = text; $("#errbox").hidden = false;
+  $("#errOther").hidden = !(cur && cur.title && titleHooks && titleHooks.another(cur.title, true));
 }
 
 async function play(src, opts = {}){
-  // src: {kind, url, name, file?}
+  // src: {kind, url, name, file?}, or {open} for something that has to be looked up first (the next episode of a show)
+  if (src.open) { src.open(); return; }
   if (src.kind === "page") { toast("That's a web page, not a video file. Crave plays direct video links, .m3u8/.mpd streams and torrents.", true); return; }
   if (src.kind === "bad") { toast("That doesn't look like a link. Paste a full address starting with https:// or a magnet link.", true); return; }
   saveProgress();
   teardown();
   $("#empty").hidden = true; $("#stage").classList.remove("is-empty"); $("#hud").hidden = false; $("#nowbar").hidden = false; $("#spinner").hidden = false;
 
-  const id = src.kind === "file" ? "file:" + src.file.name + ":" + src.file.size : src.url;
-  cur = { audioDelay: 0, id, kind: src.kind, url: src.url || null, name: src.name || (src.file ? src.file.name : nameFromUrl(src.url, src.kind)), file: src.file || null };
+  const id = src.id || (src.kind === "file" ? "file:" + src.file.name + ":" + src.file.size : src.url);
+  cur = { audioDelay: 0, id, kind: src.kind, url: src.url || null, name: src.name || (src.file ? src.file.name : nameFromUrl(src.url, src.kind)), file: src.file || null, title: src.title || null, headers: src.headers || undefined, release: src.release || "" };
 
   let entry = lib(id);
   if (!entry) { entry = { id, url: cur.url, name: cur.name, kind: cur.kind, pos: 0, dur: 0, marks: [] }; library.unshift(entry); }
   else { library = [entry, ...library.filter(x => x !== entry)]; if (!src.nameFromUser && entry.name) cur.name = entry.name; }
   entry.updated = Date.now();
   { const fp = pathOf(src.file); if (fp) entry.path = fp; }
+  // films and episodes: the link runs out and holds a login, so the library remembers the title and finds a link again
+  const again = !!entry.done; if (src.title) Object.assign(entry, { title: src.title, kind: "title", url: null, name: cur.name, done: false, hide: false });
   saveLib();
 
-  const resumeAt = opts.at != null ? opts.at : (S.resume && entry.pos > 5 && (!entry.dur || entry.pos < entry.dur - 10) ? entry.pos : 0);
+  const resumeAt = opts.at != null ? opts.at : (S.resume && !again && entry.pos > 5 && (!entry.dur || entry.pos < entry.dur - 10) ? entry.pos : 0);
   pendingSeek = resumeAt;
 
   renderNow(); renderRail(); renderMarks(); hdrApply(); renderWm();
@@ -1680,10 +1690,11 @@ async function play(src, opts = {}){
       (async () => {
         // desktop app: play links through the stream cache (reads ahead, several connections, one download for everything)
         if (N && N.streamOpen && S.streamCache !== false && /^https?:/i.test(cur.url)) {
-          try { const r = await N.streamOpen(me.url); if (cur !== me) return; if (r && r.url) { me.playUrl = r.url; me.streamId = r.id; } else if (r && r.error) console.info("Crave: stream cache not used:", r.error); } catch {}
+          try { const r = await N.streamOpen(me.url, me.headers); if (cur !== me) return; if (r && r.url) { me.playUrl = r.url; me.streamId = r.id; } else if (r && r.error) console.info("Crave: stream cache not used:", r.error); } catch {}
         }
         if (cur !== me) return;
-        playDirect(cur.playUrl || cur.url, true); if (N && N.probe) inspectNative();
+        playDirect(cur.playUrl || cur.url, true); startPlayback();   // again: a play() from before the link was ready is forgotten when the address is set
+        if (N && N.probe) inspectNative();
       })();
     }
     else if (cur.kind === "hls") await playHls(cur.url);
@@ -1985,6 +1996,7 @@ function saveProgress(ended){
   if (!cur || !isFinite(v.duration) || !v.duration) return;
   const e = lib(cur.id); if (!e) return;
   e.pos = ended ? 0 : v.currentTime; e.dur = v.duration; e.updated = Date.now();
+  if (e.title && (ended || v.currentTime > v.duration * 0.92) && !e.done) { e.done = true; if (titleHooks) titleHooks.finished(e); }
   saveThumb(e.id); saveLib();
 }
 // a full-size still of where you are, for Home (the desktop app keeps them as files; separate from your shots)
@@ -2212,8 +2224,9 @@ function ambient(){
 setInterval(() => { if (!v.paused) ambient(); }, 300);
 ["seeked", "loadeddata", "pause", "play"].forEach(ev => v.addEventListener(ev, () => { ambT = 0; ambient(); }));
 document.addEventListener("fullscreenchange", ambient);
-$("#stopBtn").onclick = stop;
-$("#closeBtn").onclick = stop;
+const closeVideo = () => { const back = cur && cur.title && titleHooks; stop(); if (back) switchView("discover"); };
+$("#stopBtn").onclick = closeVideo;
+$("#closeBtn").onclick = closeVideo;
 $("#bigPlay").onclick = () => togglePlay();
 $("#emptyOpen").onclick = () => $("#fileInput").click();
 $("#moreBtn").onclick = () => openMenu("more");
@@ -2530,7 +2543,7 @@ function renderNow(){
   $("#nowHdr").hidden = !srcHDR(); $("#nowHdr").textContent = srcHDR();
   $("#nowFind").hidden = !(N && N.subsSearch);
   $("#stageTitle").textContent = cur.name; $("#stageKind").textContent = KIND_LABEL[cur.kind]; $("#stageKind").hidden = false;
-  $("#copyLinkBtn").hidden = !cur.url;
+  $("#copyLinkBtn").hidden = !cur.url; $("#sourcesBtn").hidden = !(cur.title && cur.title.id && titleHooks);
   fitStage();
   document.title = String(cur.name || "").replace(/\.(mp4|m4v|mkv|webm|mov|avi|wmv|flv|ts|m2ts|mpg|mpeg|torrent)$/i, "");
 }
@@ -2548,7 +2561,7 @@ function renderLibrary(){
     const left = e.dur && e.pos ? fmt(e.dur - e.pos) + " left" : e.dur ? fmt(e.dur) : "";
     return `<article class="card"><div class="top-row"><span class="kind-chip">${KIND_LABEL[e.kind] || e.kind}</span><span class="mono" style="color:var(--muted);font-size:12px">${left}</span></div>
       <div class="title">${esc(e.name)}</div>
-      ${e.url ? `<div class="url" title="${esc(e.url)}">${esc(e.url)}</div>` : e.path && N ? `<div class="url" title="${esc(e.path)}">${esc(e.path)}</div>` : `<div class="url">Reopen the file to play it again</div>`}
+      ${e.url ? `<div class="url" title="${esc(e.url)}">${esc(e.url)}</div>` : e.path && N ? `<div class="url" title="${esc(e.path)}">${esc(e.path)}</div>` : e.title ? `<div class="url">${e.done ? "Watched" : "From your add-ons"}</div>` : `<div class="url">Reopen the file to play it again</div>`}
       <div class="prog"><i style="width:${pct}%"></i></div>
       <div class="foot"><span class="when">${e.updated ? ago(e.updated) : ""}${e.marks.length ? " · " + e.marks.length + " mark" + (e.marks.length > 1 ? "s" : "") : ""}</span>
         <button class="btn sm primary" data-play="${esc(e.id)}"><svg class="i"><use href="#i-play"/></svg>${e.pos > 5 ? "Resume" : "Play"}</button>
@@ -2557,6 +2570,7 @@ function renderLibrary(){
   }).join("");
   g.querySelectorAll("[data-play]").forEach(b => b.onclick = () => {
     const e = lib(b.dataset.play);
+    if (e.title) { playEntry(e); return; }
     if (!e.url && e.path && N) { openByPath(e.path, e.name); return; }
     if (!e.url) { pendingFileFor = e; $("#fileInput").click(); return; }
     switchView("board"); play({ kind: e.kind, url: e.url, name: e.name });
@@ -2579,6 +2593,7 @@ function switchView(name){
   $$(".tab").forEach(t => t.setAttribute("aria-selected", t.dataset.view === name));
   $$(".view").forEach(s => s.hidden = s.id !== "view-" + name);
   if (N && N.live) showLive(name === "live");
+  if (name === "discover" && titleHooks) { if (cur && !v.paused) v.pause(); titleHooks.shown(); }
   if (name === "library") renderLibrary();
   if (name === "shots") { renderShots(); renderClips(); }
   try { history.replaceState(null, "", "#" + name); } catch {}
@@ -2635,6 +2650,26 @@ if (N && N.live) {
   });
   $("#liveTab").hidden = $("#homeLive").hidden = false;
   $("#homeLive").onclick = () => switchView("live");
+}
+/* ---------------- movies and shows: what src/discover.js may ask of the player (window.CraveTitles) ---------------- */
+var titleHooks = null;   // var: the player can start before this line
+if (N && N.discover) {
+  window.CraveTitles = {
+    attach: h => { titleHooks = h; }, toast, store, esc, fmt, ask: N.discover, onPart: N.onDiscoverPart, openLink: N.openExternal,
+    entries: () => library.filter(e => e.title), changed: saveLib, show: () => switchView("discover"),
+    // src as for play(), with title; next: { name, open, warm } puts the following episode first in Up next
+    play: (src, at, next) => {
+      const u = src.url.split(/[?#]/)[0], kind = /\.m3u8$/i.test(u) ? "hls" : /\.mpd$/i.test(u) ? "dash" : "direct";
+      queue = queue.filter(q => !q.open); if (next) queue.unshift({ kind: "title", ...next });
+      switchView("board"); play({ ...src, kind, nameFromUser: true }, at != null ? { at } : {});
+    }
+  };
+  $("#discoverTab").hidden = $("#homeDiscover").hidden = false;
+  $("#homeDiscover").onclick = () => switchView("discover");
+  $("#errOther").onclick = () => { $("#errbox").hidden = true; if (cur && cur.title) titleHooks.another(cur.title); };
+  $("#sourcesBtn").onclick = () => { if (cur && cur.title) { switchView("discover"); titleHooks.sources(cur.title); } };
+  // look the next episode up a little early, so it starts without a wait
+  v.addEventListener("timeupdate", () => { const q = queue[0]; if (q && q.warm && cur && cur.title && S.autoNext && v.duration - v.currentTime < 150) { const f = q.warm; q.warm = null; f(); } });
 }
 // Home: leave the video (its place is saved, so it shows under Continue watching) and show the Home screen
 function goHome(){
@@ -3246,7 +3281,7 @@ async function ensureEnglishSubs(me){
   let c = {}; try { c = await N.subsCredsGet(); } catch {}
   if (!c.subdl && !c.osKey) { offer("add a free SubDL key in Settings → Subtitle search so Crave can fetch them"); return; }
   try {
-    const r = await N.subsAutoEn({ input: nativeInput(), fileName: /\.[a-z0-9]{2,4}$/i.test(name) ? name : "", guess: { title: g.title, year: g.year, season: g.season, episode: g.episode }, saveNextTo: S.saveSubs && local ? local : null });
+    const r = await N.subsAutoEn({ input: nativeInput(), fileName: me.release || (/\.[a-z0-9]{2,4}$/i.test(name) ? name : ""), guess: { title: g.title, year: g.year, season: g.season, episode: g.episode }, saveNextTo: S.saveSubs && local ? local : null });
     if (cur !== me) return;
     if (r.none) { console.info("Crave: no English subtitles found:", r.reason); offer(""); return; }
     if (activeSub >= 0 && subs[activeSub] && isEnglish(subs[activeSub].lang, subs[activeSub].label)) return;
@@ -5128,6 +5163,7 @@ if (N && N.onUpdate) {
 /* ---------------- Home (what Crave opens on) ---------------- */
 function playEntry(e, at){
   if (!e) return;
+  if (e.title) { if (titleHooks) titleHooks.resume(e, at); return; }
   if (!e.url && e.path && N) { openByPath(e.path, e.name, at); return; }
   if (!e.url) { pendingFileFor = e; $("#fileInput").click(); return; }
   switchView("board"); play({ kind: e.kind, url: e.url, name: e.name }, at != null ? { at } : {});
@@ -5135,7 +5171,7 @@ function playEntry(e, at){
 const looksLikeLink = q => /^(https?:|magnet:|ftp:|file:|[a-z]:\\|\/)/i.test(q) || /\.(mp4|mkv|m3u8|mpd|webm|mov|avi|torrent)(\?|$)/i.test(q);
 let homeUrls = [];
 const shotUrlFor = s => { const u = URL.createObjectURL(s.blob); homeUrls.push(u); return u; };
-const thumbOf = id => thumbCache[id] || (thumbs[id] || {}).u || "";
+const thumbOf = id => thumbCache[id] || (thumbs[id] || {}).u || ((lib(id) || {}).title || {}).art || "";
 const thumbAsked = {}; let thumbQueue = Promise.resolve();
 function fillThumb(e, img){
   // img: the element to fill in when the picture arrives
@@ -5154,7 +5190,7 @@ function renderHome(force){
   homeUrls.forEach(u => URL.revokeObjectURL(u)); homeUrls = [];
   const q = $("#homeQ").value.trim(), searching = q && !looksLikeLink(q);
   const all = library.slice().sort((a, b) => (b.updated || 0) - (a.updated || 0));
-  const unfinished = e => e.pos > 5 && (!e.dur || e.pos < e.dur - 30);
+  const unfinished = e => !e.done && e.pos > 5 && (!e.dur || e.pos < e.dur - 30);
   const hero = searching ? null : all.find(unfinished);
   const heroEl = $("#homeHero");
   if (searching) heroEl.hidden = true;
@@ -5162,7 +5198,7 @@ function renderHome(force){
     heroEl.hidden = false;
     const th = thumbOf(hero.id), pct = hero.dur ? Math.min(100, hero.pos / hero.dur * 100) : 0;
     heroEl.className = "home-hero";
-    heroEl.innerHTML = `${th ? `<img alt="" src="${th}">` : ""}<div class="shade"></div>
+    heroEl.innerHTML = `${th ? `<img alt="" src="${esc(th)}">` : ""}<div class="shade"></div>
       <div class="hero-k">Continue watching</div>
       <h1 class="hero-t">${esc(showName(hero.name))}</h1>
       <div class="hero-a"><button class="btn primary" data-h="resume"><svg class="i"><use href="#i-play"/></svg>Resume at ${fmt(hero.pos)}</button>
@@ -5186,7 +5222,7 @@ function renderHome(force){
   rows.forEach(e => {
     const th = thumbOf(e.id), pct = e.dur ? Math.min(100, e.pos / e.dur * 100) : 0;
     const b = document.createElement("button"); b.className = "hcard"; b.title = e.pos > 5 ? "Resume " + e.name : "Play " + e.name;
-    b.innerHTML = `<span class="th">${th ? `<img alt="" loading="lazy" src="${th}">` : `<span>${esc((e.name || "?").trim()[0] || "?")}</span>`}${pct ? `<i style="width:${pct}%"></i>` : ""}</span>
+    b.innerHTML = `<span class="th">${th ? `<img alt="" loading="lazy" src="${esc(th)}">` : `<span>${esc((e.name || "?").trim()[0] || "?")}</span>`}${pct ? `<i style="width:${pct}%"></i>` : ""}</span>
       <span class="n">${esc(showName(e.name))}</span><span class="s">${e.dur && e.pos > 5 ? fmt(e.dur - e.pos) + " left" : KIND_LABEL[e.kind] || ""}</span>`;
     b.onclick = () => playEntry(e);
     if (!th) fillThumb(e);
@@ -5203,7 +5239,7 @@ $("#homeForm").onsubmit = e => {
   e.preventDefault();
   const q = $("#homeQ").value.trim(); if (!q) return;
   if (looksLikeLink(q)) { urlInput.value = q; $("#linkForm").requestSubmit(); $("#homeQ").value = ""; return; }
-  const first = $("#homeRecentRow .hcard"); if (first) first.click();
+  const first = $("#homeRecentRow .hcard"); if (first) first.click(); else if (titleHooks) { $("#homeQ").value = ""; switchView("discover"); titleHooks.search(q); }
 };
 let wasEmpty = stage.classList.contains("is-empty");
 try { new MutationObserver(() => { const e = stage.classList.contains("is-empty"); if (e && !wasEmpty) renderHome(true); wasEmpty = e; }).observe(stage, { attributes: true, attributeFilter: ["class"] }); } catch {}

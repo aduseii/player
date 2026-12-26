@@ -62,7 +62,7 @@ test("with pretend add-ons", async t => {
   const show = await ok("meta", "series", "tt2000002"); assert.equal(show.videos.length, 13); assert.equal(show.videos[1].id, "tt2000002:1:1");
 
   const r = await ok("streams", "movie", "tt1000002", 5);
-  assert.deepEqual(r.rows.map(x => x.group), ["FraMeSToR", "FLUX", "GONE", "SYNCOPY", "LOST", "NTb"]); assert.equal(r.rows[1].spares[0].from, "Second Source"); assert.equal(r.unusable, 1); assert.match(r.notes[0].text, /ends in 3 days/);
+  assert.deepEqual(r.rows.map(x => x.group), ["FraMeSToR", "FLUX", "GONE", "SYNCOPY", "LOST", "NTb"]); assert.equal(r.rows[1].spares[0].from, "Second Source"); assert.equal(r.unusable, 1); assert.equal(r.notes[0].text, "Your Real-Debrid plan ends in 3 days");
   assert.equal(parts.length, 1); assert.equal(parts[0].token, 5); assert.deepEqual(parts[0].waiting, ["Second Source"]);
   await ok("prefs", { prefer: 1080, sort: 7, junk: 1 }); assert.equal((await ok("again")).rows[0].group, "FLUX"); s = await ok("state"); assert.equal(s.prefs.sort, "best"); assert.ok(!("junk" in s.prefs));
   assert.equal((await ok("best", "series", "tt2000002:1:2", { binge: "aio|720p|hdtv" })).pick.res, 720);

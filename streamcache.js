@@ -15,8 +15,8 @@ const AHEAD = 128 * CHUNK;        // read this far ahead of where you're watchin
 const KEEP = 256 * CHUNK;         // cache budget in RAM, including recent backward skips
 
 class Stream {
-  constructor(id, url, ua){
-    Object.assign(this, { id, url, ua, final: null, size: 0, type: "application/octet-stream", n: 0, have: null,
+  constructor(id, url, ua, headers = {}){
+    Object.assign(this, { id, url, ua, headers, final: null, size: 0, type: "application/octet-stream", n: 0, have: null,
       inflight: new Map(), waiters: new Map(), readers: new Set(), workers: 0, errors: 0, dead: false, focus: 0, blocks: new Map(), initial: new AbortController() });
     this.ready = this.init();
   }
@@ -49,7 +49,7 @@ class Stream {
     return { start: +m[1], end: +m[2], size: +m[3] };
   }
   req(url, a, b, signal){
-    return fetch(url, { headers: { Range: `bytes=${a}-${b}`, "User-Agent": this.ua, "Accept-Encoding": "identity" }, redirect: "follow", signal });
+    return fetch(url, { headers: { Range: `bytes=${a}-${b}`, "User-Agent": this.ua, ...this.headers, "Accept-Encoding": "identity" }, redirect: "follow", signal });
   }
   writeAt(pos, buf){
     const blockSize = CHUNK * BLOCK;
@@ -245,11 +245,11 @@ function create({ ua }){
   const listening = new Promise(ok => server.listen(0, "127.0.0.1", () => { port = server.address().port; ok(); }));
   server.keepAliveTimeout = 30000;
   return {
-    async open(url){
+    async open(url, headers = {}){
       await listening;
       for (const s of streams.values()) if (s.url === url && !s.dead) return { id: s.id, url: `http://127.0.0.1:${port}/s/${s.id}/${encodeURIComponent(path.basename(new URL(url).pathname) || "video")}` };
       const id = (Date.now().toString(36) + (seq++).toString(36)).replace(/[^a-z0-9]/g, "");
-      const st = new Stream(id, url, ua);
+      const st = new Stream(id, url, ua, headers);
       streams.set(id, st);
       try { await st.ready; } catch (e) { st.close(); streams.delete(id); throw e; }
       return { id, url: `http://127.0.0.1:${port}/s/${id}/${encodeURIComponent(path.basename(new URL(url).pathname) || "video")}` };

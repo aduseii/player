@@ -50,6 +50,10 @@ swap('"https://cdn.jsdelivr.net/npm/webtorrent@1.9.7/webtorrent.min.js"', '"vend
 swap('"https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/esm/"', 'location.origin + "/vendor/ffmpeg/"');
 swap('"https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm/"', 'location.origin + "/vendor/core/"');
 if (/https:\/\/(cdn\.jsdelivr|unpkg|fonts\.googleapis)/.test(html)) throw new Error("prepare: a CDN reference is left in the page");
+// Movies and shows: only the desktop app has the add-on engine, so the web page does without these.
+swap("</head>", '<link rel="stylesheet" href="discover.css">\n</head>');
+html = html.replace(/<\/body>(?![\s\S]*<\/body>)/, '<script src="discover.js"></script>\n</body>');
+for (const f of ["discover.js", "discover.css"]) fs.copyFileSync(path.join(root, "src", f), path.join(out, f));
 fs.writeFileSync(path.join(out, "index.html"), html);
 fs.cpSync(path.join(root, "live"), path.join(out, "live"), { recursive: true });   // the Live TV screens
 

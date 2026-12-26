@@ -1,6 +1,6 @@
 {
   "name": "crave",
-  "version": "1.28.0",
+  "version": "1.29.0",
   "description": "Crave video player",
   "main": "main.js",
   "scripts": {
@@ -44,6 +44,8 @@
       "main.js",
       "streamcache.js",
       "livetv.js",
+      "addons.js",
+      "streams.js",
       "tvshots.js",
       "preload.js",
       "app/**/*",

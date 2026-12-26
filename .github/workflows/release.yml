@@ -55,6 +55,11 @@ jobs:
         shell: bash
         run: node scripts/test-live.js "$PWD/bin/ffmpeg.exe"
 
+      - name: Check movies and shows against pretend add-ons
+        if: steps.ver.outputs.skip != 'true'
+        shell: bash
+        run: node scripts/test-addons.js
+
       - name: Point updates at this repository
         if: steps.ver.outputs.skip != 'true'
         shell: bash

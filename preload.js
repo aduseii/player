@@ -55,6 +55,8 @@ contextBridge.exposeInMainWorld("craveNative", {
     ipcRenderer.on("clip-progress", h);
     return ipcRenderer.invoke("clip-export", opts).finally(() => ipcRenderer.removeListener("clip-progress", h));
   },
+  discover: (name, ...args) => ipcRenderer.invoke("discover", name, ...args),
+  onDiscoverPart: cb => ipcRenderer.on("discover-part", (_e, p) => cb(p)),
   live: true,
   onLiveRecorded: cb => ipcRenderer.on("live-recorded", (_e, r) => cb(r)),
   onTvShot: cb => ipcRenderer.on("tv-shot", (_e, s) => cb(s)),
@@ -69,7 +71,7 @@ contextBridge.exposeInMainWorld("craveNative", {
   subsDownload: o => ipcRenderer.invoke("subs-download", o),
   gpuInfo: () => ipcRenderer.invoke("gpu-info"),
   keepAwake: on => ipcRenderer.invoke("keep-awake", on),
-  streamOpen: u => ipcRenderer.invoke("stream-open", u),
+  streamOpen: (u, headers) => ipcRenderer.invoke("stream-open", u, headers),
   streamCloseAll: () => ipcRenderer.invoke("stream-close-all"),
   streamStats: id => ipcRenderer.invoke("stream-stats", id),
   setTheme: m => ipcRenderer.invoke("set-theme", m),

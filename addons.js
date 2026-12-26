@@ -142,7 +142,7 @@ function create({ file, seal, unseal, onPart = () => {}, agent = "Crave" }){
         list(r && r.streams).forEach((s, i) => {
           const p = S.parse(s, a.m.name, n * 10000 + i); if (p) { job.raw.push(p); return; }
           if (s && (s.infoHash || s.ytId || s.nzbUrl)) job.unusable++;
-          else if (s && (s.name || s.description || s.title)) job.notes.push({ from: a.m.name, text: [s.name, s.description || s.title].filter(Boolean).join(": ").replace(/\s+/g, " ").slice(0, 240) }); // an add-on's own message, such as an expired debrid account
+          else if (s && (s.name || s.description || s.title)) job.notes.push({ from: a.m.name, text: [s.name === a.m.name ? "" : s.name, s.description || s.title].filter(Boolean).join(": ").replace(/\s+/g, " ").slice(0, 240) }); // an add-on's own message, such as an expired debrid account
         });
       } catch (e) { job.failed.push({ name: a.m.name, why: e.say || "It did not answer." }); }
       job.waiting.delete(a.m.name); if (token && last === job && job.waiting.size) onPart({ token, ...result(job) });
