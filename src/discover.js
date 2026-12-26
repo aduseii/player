@@ -72,15 +72,52 @@ let mine = C.store.get("mylist", []), watched = C.store.get("watched", {});
 const inList = id => mine.some(m => m.id === id);
 function toggleMine(m){ const had = inList(m.id); mine = had ? mine.filter(x => x.id !== m.id) : [{ id: m.id, type: m.type, name: m.name, poster: m.poster, year: m.year }, ...mine].slice(0, 500); C.store.set("mylist", mine); C.toast(had ? `${m.name} removed from My list` : `${m.name} added to My list`); }
 function setWatched(id, on){ if (on) watched[id] = Date.now(); else delete watched[id]; C.store.set("watched", watched); }
+/* ---------------- where things were left, the same on every device that uses the access code ---------------- */
+// Notes: { video id: { at, t, d (seconds), done or gone, m } }; t is 0 for an episode that is only next in line. The newest one wins.
+let sharing = false, shareMore = false, shareAt = 0, sharedOn = true;
+function myPlaces(){
+  const out = {}, put = (id, p) => { if (id && !(out[id] && out[id].at >= p.at)) out[id] = p; };
+  for (const e of C.entries()) {
+    const t = e.title, at = e.updated; if (!t.id || !t.video || !at) continue;
+    const m = { type: t.type, id: t.id, name: t.name, poster: t.poster, season: t.season, episode: t.episode };
+    if (e.hide) { put(t.video, { at, gone: true }); if (e.done && t.next) put(t.next.id, { at: at + 1, gone: true }); }
+    else if (e.done) { put(t.video, { at, done: true, m }); if (t.next && !(t.next.at > Date.now())) put(t.next.id, { at: at + 1, t: 0, d: 0, m: { ...m, season: t.next.season, episode: t.next.episode } }); }
+    else if (e.pos > 5 && e.dur || e.queued) put(t.video, { at, t: e.queued ? 0 : e.pos, d: e.dur || 0, m });
+  }
+  return out;
+}
+function takePlaces(all){
+  const lib = C.library(); let news = false;
+  for (const [video, p] of Object.entries(all || {}).sort((a, b) => a[1].at - b[1].at)) {
+    let e = entryOf(video); if (e ? e.updated >= p.at : p.gone || !p.m) continue;
+    // what this PC worked out itself: the episode after one that was finished here
+    if (!e && !p.t && !p.done && C.entries().some(x => x.done && !x.hide && x.title.next && x.title.next.id === video && x.updated + 1 >= p.at)) continue;
+    if (!e) { const m = p.m; e = { id: "title:" + video, url: null, kind: "title", name: nameOf({ ...m, year: "" }), pos: 0, dur: 0, marks: [], title: { type: m.type, id: m.id, name: m.name, poster: m.poster, art: "", video, ...(m.episode != null ? { season: m.season, episode: m.episode } : {}) } }; lib.push(e); }
+    news = true; e.updated = p.at; e.queued = false;
+    if (p.gone) e.hide = true;
+    else if (p.done) { e.done = true; e.pos = 0; watched[video] = p.at; }
+    else { e.hide = e.done = false; e.pos = p.t || 0; if (p.d) e.dur = p.d; e.queued = !p.t; }
+  }
+  if (news) { lib.sort((a, b) => (b.updated || 0) - (a.updated || 0)); C.store.set("watched", watched); C.changed(); }
+  return news;
+}
+// wait: not again within so many milliseconds
+async function share(wait = 0){
+  if (!sharedOn || Date.now() - shareAt < wait) return; if (sharing) { shareMore = true; return; } sharing = true; shareAt = Date.now();
+  try { const all = await ask("places", myPlaces()); if (!all) sharedOn = false; else if (takePlaces(all)) { if (homeRows) homeRows.draw(); const p = top(); if (p && !root.closest(".view").hidden && p.again) p.again(); } } catch {}
+  sharing = false; if (shareMore) { shareMore = false; share(); }
+}
+addEventListener("focus", () => share(5000));
 const entryOf = video => C.entries().find(e => e.title.video === video);
 const left = e => (e && !e.done && e.pos > 5 && e.dur ? e.pos / e.dur : 0);
 // one card per title: where it was left, or the episode after the one that was finished
 function resumeList(type){
   const seen = new Set(), out = [];
   for (const e of [...C.entries()].sort((a, b) => b.updated - a.updated)) {
-    const t = e.title; if (!t.id || seen.has(t.id)) continue; seen.add(t.id);
+    const t = e.title; if (!t.id || seen.has(t.id)) continue; if (e.done && !e.hide && t.season != null && t.next === undefined) continue; seen.add(t.id); // finished on another device: that one also says what is next
     if (e.hide || (type && (type === "movie") !== !isShow(t.type))) continue;
     if (left(e)) out.push({ e, t, sub: t.season != null ? `S${t.season} E${t.episode}  ·  ${Math.max(1, Math.round((e.dur - e.pos) / 60))} min left` : `${Math.max(1, Math.round((e.dur - e.pos) / 60))} min left`, part: left(e) });
+    else if (e.queued) out.push({ e, t, next: { id: t.video, season: t.season, episode: t.episode }, queued: true, part: 0 });
     else if (e.done && t.next && !(t.next.at > Date.now())) out.push({ e, t, next: t.next, sub: `Next: S${t.next.season} E${t.next.episode}`, part: 0 });
   }
   return out;
@@ -141,10 +178,10 @@ const asItem = (m, go) => ({ m, name: m.name, poster: m.wide ? "" : m.poster, ar
 const minsLeft = e => `${Math.max(1, Math.round((e.dur - e.pos) / 60))} min left`;
 // What was started and not finished, on this PC and from the add-ons, newest first
 function continueItems(type, again){
-  const drop = e => () => { e.hide = true; C.changed(); again(); }, openT = t => goTitle({ id: t.id, type: t.type, name: t.name, poster: t.poster }), out = [];
+  const drop = e => () => { for (const x of e.title ? C.entries().filter(y => y.title.id === e.title.id) : [e]) if (x.pos > 5 || x.done || x.queued) { x.hide = true; if (x.title) x.updated = Date.now(); } share(); C.changed(); again(); }, openT = t => goTitle({ id: t.id, type: t.type, name: t.name, poster: t.poster }), out = [];
   for (const x of resumeList(type || "")) { const n = x.next || x.t, sh = n.season != null;
     out.push({ at: x.e.updated, key: x.e.id, m: { type: x.t.type, id: x.t.id }, video: x.next ? x.next.id : x.t.video, name: x.t.name, poster: x.t.poster, art: x.t.art, part: x.part, line: sh ? `Season ${n.season}, Episode ${n.episode}${n.label || n.name && n !== x.t ? "  " + (n.label || n.name) : ""}` : x.t.name,
-      sub: x.next ? "Next episode" : minsLeft(x.e), main: x.next ? `Play S${n.season} E${n.episode}` : "Resume", over: x.next ? null : () => resume(x.e, 0), go: () => (x.next ? playNext(x.t) : resume(x.e)), acts: [[sh ? "All episodes" : "Details", () => openT(x.t)], ["Remove", drop(x.e)]] }); }
+      sub: x.next ? "Next episode" : minsLeft(x.e), main: x.next ? `Play S${n.season} E${n.episode}` : "Resume", over: x.next ? null : () => resume(x.e, 0), go: () => (x.next && !x.queued ? playNext(x.t) : resume(x.e)), acts: [[sh ? "All episodes" : "Details", () => openT(x.t)], ["Remove", drop(x.e)]] }); }
   if (!type) for (const e of C.library()) if (!e.title && !e.hide && !e.done && e.pos > 5 && (!e.dur || e.pos < e.dur - 30))
     out.push({ at: e.updated || 0, key: e.id, name: C.label(e), poster: "", art: C.thumb(e), part: e.dur ? e.pos / e.dur : 0, line: C.label(e), sub: e.dur ? minsLeft(e) : "", main: "Resume", over: () => C.playEntry(e, 0), go: () => C.playEntry(e, e.pos), acts: [["Remove", drop(e)]] });
   return out.sort((a, b) => b.at - a.at).slice(0, 20);
@@ -332,9 +369,11 @@ async function playNext(t){
   if (!t.next) return; if (saved(t.next.id)) return playSaved(saved(t.next.id)); let M; try { M = await ask("meta", t.type, t.id); } catch (e) { C.toast(e.message, true); return; }
   const v = M.videos.find(x => x.id === t.next.id); if (v) findAndPlay(titleOf(M, v), t.was);
 }
-function resume(e, at){
-  const t = e.title; if (saved(t.video)) return playSaved(saved(t.video), at);
+async function resume(e, at){
+  let t = e.title; if (saved(t.video)) return playSaved(saved(t.video), at);
   if (t.type === "file") { ask("cloudOpen", t.item, t.ref).then(url => C.play({ id: e.id, url, name: e.name, release: t.name, title: t }, at), x => C.toast(x.message, true)); return; }
+  // left off on another device: fill in what only the title's own page says
+  if (t.season != null && t.next === undefined) try { const M = await ask("meta", t.type, t.id), v = M.videos.find(x => x.id === t.video); if (v) t = { ...titleOf(M, v), was: t.was }; } catch {}
   findAndPlay(t, t.was, at);
 }
 // The next source for what is playing. With look, only says whether there is one.
@@ -383,7 +422,7 @@ function form(label, attrs, button, submit){
   i.addEventListener("keydown", e => e.stopPropagation());
   return h("form", { class: "dv-form", onsubmit: async e => { e.preventDefault(); if (b.disabled) return; b.disabled = true; b.textContent = "Checking…"; err.hidden = true; try { await submit(i.value); i.value = ""; } catch (x) { err.textContent = x.message; err.hidden = false; } b.disabled = false; b.textContent = button; } }, h("label", {}, h("span", {}, label), i), b, err);
 }
-const webForm = done => form("Your Crave access code (the one for Crave on the web)", { type: "password" }, "Bring my setup over", async c => { const r = await ask("fromWeb", c); C.toast(`Added ${r.names.join(", ")}`); if (r.failed.length) C.toast(`${r.failed.join(", ")} did not answer.`, true); await reload(); done(); });
+const webForm = done => form("Your Crave access code (the one for Crave on the web)", { type: "password" }, "Bring my setup over", async c => { const r = await ask("fromWeb", c); C.toast(`Added ${r.names.join(", ")}`); if (r.failed.length) C.toast(`${r.failed.join(", ")} did not answer.`, true); sharedOn = true; share(); await reload(); done(); });
 const linkForm = done => form("Add-on link (ends in manifest.json)", { type: "password", placeholder: "https://…/manifest.json" }, "Add", async l => { const n = await ask("add", l); C.toast(`${n} added`); await reload(); done(); });
 function welcome(done = () => {}){
   return h("div", { class: "dv-setup dv-welcome" }, h("h2", {}, "Connect your add-ons to start watching"), h("p", {}, "You can browse and search already. To play something, Crave needs an add-on that finds sources, such as your own AIOStreams link with your debrid account in it."), h("div", { class: "dv-two" }, webForm(done), linkForm(done)));
@@ -400,7 +439,7 @@ function setupPage(){
       h("section", { class: "dv-setup" }, h("h2", {}, "Your add-ons"), h("p", {}, "Crave asks every add-on that is switched on and puts what they find into one list. When two have the same file, the one higher up is used first."),
         h("div", { class: "dv-list" }, state.addons.map((a, i) => h("div", { class: `dv-addon${a.on ? "" : " off"}` }, pic(a.logo, a.name[0], "dv-logo"), h("span", { class: "dv-at" }, h("b", {}, a.name), h("small", {}, a.bad ? `Not answering: ${a.bad}` : [a.host, a.streams && "finds sources", a.catalogs && `${a.catalogs} list${a.catalogs > 1 ? "s" : ""}`].filter(Boolean).join(", "))),
           iconBtn(I.up, `Move ${a.name} up`, act(a.id, "up"), { disabled: !i }), iconBtn(I.down, `Move ${a.name} down`, act(a.id, "down"), { disabled: i === n - 1 }), a.builtin ? null : iconBtn(I.x, `Remove ${a.name}`, act(a.id, "remove")), h("span", { class: "switch" }, h("input", { type: "checkbox", checked: a.on, "aria-label": `Use ${a.name}`, onchange: act(a.id, a.on ? "off" : "on") }), h("i", {}))))),
-        h("div", { class: "dv-two" }, linkForm(done), webForm(done))),
+        h("div", { class: "dv-two" }, linkForm(done), webForm(done)), h("p", { class: "dv-note" }, state.shared ? "Where you left off is shared with your other devices." : "Enter your access code here to share where you left off with your Fire TV and phone.")),
       h("section", { class: "dv-setup" }, h("h2", {}, "How sources are sorted"), h("div", { class: "dv-opts" },
         pick("Order", "", "sort", SORTS), pick("Preferred resolution", "This comes first, then the ones below it", "prefer", [[2160, "4K"], [1080, "1080p"], [720, "720p"]], true), pick("Preferred language", "Files that name other languages go down the list", "lang", LANGS), pick("Not ready yet", "Files your debrid service would still have to download", "uncached", [["last", "Put at the end"], ["hide", "Hide"], ["show", "Mix in"]]),
         sw("Merge copies of the same file", "The others are kept as spares in case one fails", "merge"))),
@@ -419,18 +458,20 @@ let first = null, opened = false;
 if (DL) DL.watch(() => { const p = top(); if (p && p.head && p.el.isConnected) p.head(); });
 async function reload(all){ await refreshState(ask("state")); if (all || state.stale) await refreshState(ask("refresh", !!all)); if (first) first.render(); }
 async function shown(){
+  share(5000);
   if (opened) { if (top()) { C.mark(top().kind || mode); tint(top().art || ""); if (top().again) top().again(); } return; } opened = true; first = home(); stack = [first]; draw(); first.el.lastChild.replaceChildren(loading("Loading…")); libTabs(C.libSeg, "library");
   try { await refreshState(ask("state")); if (state.stale) { if (state.catalogs.length) first.render(); await refreshState(ask("refresh")); } first.render(); } catch (e) { opened = false; first.el.lastChild.replaceChildren(h("p", { class: "dv-note bad" }, e.message)); }
 }
 // Home draws in the player's own page
 let homeRows = null, homeBusy = null;
 async function drawHome(box){
+  share(5000);
   if (!homeRows) homeRows = rows(box, ""); homeRows.draw(); if (state && !state.stale || homeBusy) return;
   homeBusy = (async () => { try { if (!state) await refreshState(ask("state")); homeRows.draw(); if (state.stale) await refreshState(ask("refresh")); } catch {} homeRows.draw(); })(); await homeBusy; homeBusy = null; libTabs(C.libSeg, "library");
 }
 C.attach({
   home: drawHome, browse,
-  shown, resume, another, lighter, playSaved: id => { const d = DL && DL.byId(id); if (d) playSaved(d); }, finished: e => { if (e.title.id) setWatched(e.title.video, true); },
+  shown, resume, another, lighter, saved: now => share(now ? 0 : 30000), playSaved: id => { const d = DL && DL.byId(id); if (d) playSaved(d); }, finished: e => { if (e.title.id) setWatched(e.title.video, true); },
   search: async t => { while (stack.length > 1) { const p = stack.pop(); if (p.leave) p.leave(); } if (first) draw(); if (!state) await refreshState(ask("state")); if (first) first.find(t); },
   sources: t => { if (!t.id) return; const p = top(); if (p && p.video === t.video) return; while (stack.length > 1) stack.pop(); goTitle({ id: t.id, type: t.type, name: t.name, poster: t.poster }, t.season != null ? t.video : null); }
 });

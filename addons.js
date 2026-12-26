@@ -97,7 +97,7 @@ function create({ file, seal, unseal, onPart = () => {}, agent = "Crave" }){
     return {
       addons: d.addons.map(a => ({ id: a.id, name: a.m.name, host: new URL(a.base).host, description: a.m.description, version: a.m.version, logo: a.m.logo, on: a.on, builtin: a.base === CINEMETA, bad: a.bad || "", catalogs: a.m.catalogs.length, streams: a.m.resources.some(r => r.name === "stream") })),
       catalogs: active().flatMap(a => a.m.catalogs.map((c, n) => ({ ...c, key: `${a.id}|${n}`, from: a.m.name }))),
-      prefs: { ...S.DEFAULTS, ...d.prefs }, debrid: Object.entries(DEBRID).map(([id, s]) => ({ id, name: s.name, linked: !!d.debrid[id] })), stale: d.addons.some(a => a.on && Date.now() - a.at > DAY)
+      prefs: { ...S.DEFAULTS, ...d.prefs }, debrid: Object.entries(DEBRID).map(([id, s]) => ({ id, name: s.name, linked: !!d.debrid[id] })), shared: !!d.pass, stale: d.addons.some(a => a.on && Date.now() - a.at > DAY)
     };
   }
   function prefs(patch){
@@ -207,12 +207,22 @@ function create({ file, seal, unseal, onPart = () => {}, agent = "Crave" }){
     const val = k => s[k] && s[k].v, d = load(), names = [], failed = [];
     for (const a of list(val("addons"))) { try { names.push(await add(a.base)); } catch { failed.push(text(a.name, 60) || "An add-on"); } }
     for (const id of Object.keys(DEBRID)) { const k = val(`debrid.${id}`); if (typeof k === "string" && k) { d.debrid[id] = k; names.push(DEBRID[id].name); } }
-    if (names.length) save();
+    d.pass = cookie; save();
     if (!names.length) throw say(failed.length ? `${failed.join(", ")} did not answer.` : "There are no add-ons saved in Crave on the web yet.");
     return { names, failed };
   }
 
-  const api = { state, add, change, refresh, prefs, catalog, meta, streams, again, best, debridLink, debridUnlink, cloud, cloudFiles, cloudOpen, fromWeb };
+  /* ---------- where things were left, shared with the person's other devices ---------- */
+  // Sends this device's notes and gives back everyone's, or null when this device was never given the access code.
+  async function places(mine, pass = load().pass){
+    if (!pass) return null;
+    const r = await fetch(`${WEB}/api/places`, { method: "POST", headers: { "Content-Type": "application/json", Cookie: pass }, body: JSON.stringify(mine || {}), signal: AbortSignal.timeout(15000) }).catch(() => { throw say("Crave on the web did not answer."); });
+    if (r.status === 401 && load().pass){ delete data.pass; save(); } if (!r.ok) throw say("Crave on the web did not answer.");
+    const fresh = String(r.headers.get("set-cookie") || "").split(";")[0]; if (fresh && load().pass){ data.pass = fresh; save(); }
+    return r.json();
+  }
+
+  const api = { places, state, add, change, refresh, prefs, catalog, meta, streams, again, best, debridLink, debridUnlink, cloud, cloudFiles, cloudOpen, fromWeb };
   // One door for the page. Errors come back as plain words, never with an address in them.
   return { async handle(name, ...args){ if (!Object.hasOwn(api, name)) return { error: "Unknown request." }; try { return { ok: await api[name](...args) }; } catch (e) { return { error: e.say || "Something went wrong. Try again." }; } } };
 }

@@ -2015,9 +2015,11 @@ v.addEventListener("progress", renderBuffered);
 function saveProgress(ended){
   if (!cur || !isFinite(v.duration) || !v.duration) return;
   const e = lib(cur.id); if (!e) return;
+  if (!ended && cur.savedAt === v.currentTime) return; cur.savedAt = v.currentTime;   // paused here while going on elsewhere: leave the newer place alone
+  if (e.title) e.queued = false;
   e.pos = ended ? 0 : v.currentTime; e.dur = v.duration; e.updated = Date.now();
   if (e.title && (ended || v.currentTime > v.duration * 0.92) && !e.done) { e.done = true; if (titleHooks) titleHooks.finished(e); }
-  saveThumb(e.id); saveLib();
+  saveThumb(e.id); saveLib(); if (e.title && titleHooks) titleHooks.saved(ended || v.paused);
 }
 // a full-size still of where you are, for Home (the desktop app keeps them as files; separate from your shots)
 let thumbs = store.get("thumbs", {}), thumbAt = {}, thumbCache = {};
@@ -2042,6 +2044,7 @@ function saveThumb(id, force){
   } catch {}
 }
 window.addEventListener("pagehide", () => saveProgress());
+v.addEventListener("pause", () => { if (cur && cur.title) saveProgress(); });
 document.addEventListener("visibilitychange", () => { if (document.hidden) saveProgress(); });
 
 function syncPlay(){
