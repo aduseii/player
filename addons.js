@@ -7,6 +7,8 @@ const path = require("node:path");
 const S = require("./streams");
 
 const CINEMETA = process.env.CRAVE_CINEMETA || "https://v3-cinemeta.strem.io";
+const PICTURES = process.env.CRAVE_PICTURES || "https://images.metahub.space";
+const LIBRARY = process.env.CRAVE_LIBRARY || "https://crave-live-tv.vercel.app/art/library.json"; // Crave's saved artwork; w lists the titles whose wide picture has the title written in it
 const WEB = process.env.CRAVE_WEB || "https://crave-live-tv.vercel.app/watch";
 const DEBRID = { rd: { name: "Real-Debrid", base: process.env.CRAVE_RD || "https://api.real-debrid.com/rest/1.0", check: "/user" }, tb: { name: "TorBox", base: process.env.CRAVE_TB || "https://api.torbox.app/v1/api", check: "/user/me" } };
 const TB = [["torrents", "torrent_id"], ["usenet", "usenet_id"], ["webdl", "web_id"]];
@@ -105,7 +107,8 @@ function create({ file, seal, unseal, onPart = () => {}, agent = "Crave" }){
   }
 
   /* ---------- titles ---------- */
-  const tile = m => ({ id: String(m.id), type: String(m.type || ""), name: text(m.name, 200), poster: link(m.poster), wide: m.posterShape === "landscape", year: text(m.releaseInfo, 20), rating: text(m.imdbRating, 5) });
+  const imdb = id => /^tt\d+$/.test(id);
+  const tile = m => ({ id: String(m.id), type: String(m.type || ""), name: text(m.name, 200), poster: link(m.poster) || (imdb(m.id) ? `${PICTURES}/poster/small/${m.id}/img` : ""), wide: m.posterShape === "landscape", year: text(m.releaseInfo, 20), rating: text(m.imdbRating, 5) });
   async function catalog(key, { genre, skip, search } = {}){
     const [id, n] = String(key).split("|"), a = find(id), c = a.m.catalogs[+n]; if (!c) throw say("That list is no longer there.");
     const g = genre || (c.needGenre && !search ? c.genres[0] : ""), extra = [g && `genre=${enc(g)}`, search && `search=${enc(search)}`, skip && c.skip && `skip=${+skip}`].filter(Boolean).join("&");
@@ -120,9 +123,10 @@ function create({ file, seal, unseal, onPart = () => {}, agent = "Crave" }){
     from.sort((a, b) => (b.base === CINEMETA) - (a.base === CINEMETA));
     for (const a of from) { try { const r = await once(`${a.base}/meta/${enc(type)}/${enc(id)}.json`); if (r && r.meta && r.meta.name) { m = r.meta; break; } } catch (e) { bad = e; } }
     if (!m) throw say(bad ? "The details didn't load. " + bad.say : "None of your add-ons has details for this title.");
+    const lib = imdb(id) ? await Promise.race([once(LIBRARY, 8000, DAY).catch(() => null), new Promise(r => setTimeout(r, 1500))]) : null;
     const names = x => list(x).map(y => text(y, 60)).filter(Boolean).slice(0, 6), hints = m.behaviorHints || {};
     return {
-      ...tile(m), id, type, background: link(m.background), logo: link(m.logo), runtime: text(m.runtime, 30), genres: names(m.genres || m.genre), about: text(m.description, 2000), cast: names(m.cast), director: names(m.director), play: text(hints.defaultVideoId, 200) || id,
+      ...tile(m), id, type, background: link(m.background) || (imdb(id) ? `${PICTURES}/background/medium/${id}/img` : ""), logo: link(m.logo) || (imdb(id) ? `${PICTURES}/logo/medium/${id}/img` : ""), titled: !!lib && list(lib.w).includes(id), runtime: text(m.runtime, 30), genres: names(m.genres || m.genre), about: text(m.description, 2000), cast: names(m.cast), director: names(m.director), play: text(hints.defaultVideoId, 200) || id,
       trailer: ytId((list(m.trailerStreams)[0] || {}).ytId || (list(m.trailers)[0] || {}).source),
       videos: list(m.videos).filter(v => v && v.id).map((v, i) => ({ id: String(v.id), season: Number.isFinite(+v.season) && v.season != null ? +v.season : 1, episode: +(v.episode || v.number) || i + 1, name: text(v.name || v.title, 200), at: Date.parse(v.released || v.firstAired) || 0, thumb: link(v.thumbnail), about: text(v.overview || v.description, 600) }))
         .sort((a, b) => a.season - b.season || a.episode - b.episode)

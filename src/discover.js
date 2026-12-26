@@ -34,7 +34,7 @@ function pixels(src, w, h1){
   readable.set(key, p); return p;
 }
 // Pictures with their own title painted in, where the logo would say it twice.
-const TITLED = /\btt0208003\b/, over = (M, name) => M && TITLED.test(M.background) ? "" : logo(M && M.logo, name);
+const over = (M, name) => M && M.titled ? "" : logo(M && M.logo, name);
 // The title's own logo without its empty edges, and white if it is too dark to read on black. Every logo covers about the same
 // area, so a square one is not much bigger than a long thin one. Its name in our font when there is none.
 function logo(src, name){
@@ -121,7 +121,7 @@ function openRow(name, items, { big, more } = {}){
     let M = null; if (big) caption(x, null);
     if (x.m) try { M = await details(x.m); } catch {}
     if (!b.isConnected && !quiet) return; const art = (M && M.background) || x.art;
-    if (!b.wide.firstChild) { const im = h("img", { class: "oc-a", alt: "" }); im.onload = () => b.classList.add("ready"); if (art) im.src = art; else b.classList.add("bare");
+    if (!b.wide.firstChild) { const im = h("img", { class: "oc-a", alt: "" }); im.onload = () => b.classList.add("ready"); im.onerror = () => b.classList.add("bare"); if (art) im.src = art; else b.classList.add("bare");
       b.wide.append(im, h("i", { class: "oc-s" }), over(M, x.name)); if (x.part) b.wide.append(h("i", { class: "dv-part" }, h("b", { style: `width:${Math.round(x.part * 100)}%` }))); }
     if (on !== i) return; if (big) { caption(x, M); el.art = art; if (el.offsetParent) tint(art); }
     if (!quiet) { const see = () => { if (on !== i) return; const o = at(i), end = o + H() * 16 / 9 + (cells[0].offsetLeft - track.offsetLeft) * 2 - track.clientWidth; if (end > track.scrollLeft + 1) slide(end); else if (o < track.scrollLeft - 1) slide(o); }; see(); setTimeout(see, 500); }

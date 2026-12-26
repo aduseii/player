@@ -43,7 +43,7 @@ test("the next episode keeps the same release", () => {
 
 test("with pretend add-ons", async t => {
   const mock = await require("./mock-addons").start(7291), B = mock.base; t.after(() => mock.close());
-  Object.assign(process.env, { CRAVE_CINEMETA: `${B}/cine`, CRAVE_WEB: `${B}/watch`, CRAVE_RD: `${B}/rd`, CRAVE_TB: `${B}/tb` });
+  Object.assign(process.env, { CRAVE_CINEMETA: `${B}/cine`, CRAVE_LIBRARY: `${B}/art/library.json`, CRAVE_WEB: `${B}/watch`, CRAVE_RD: `${B}/rd`, CRAVE_TB: `${B}/tb` });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "crave-addons-")), file = path.join(dir, "addons.bin"), parts = []; t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const flip = s => Buffer.from(s).map(b => b ^ 90), make = () => require("../addons").create({ file, seal: flip, unseal: b => Buffer.from(b).map(x => x ^ 90).toString(), onPart: p => parts.push(p) });
   const A = make(), ok = async (...a) => { const r = await A.handle(...a); assert.ok(!r.error, r.error); return r.ok; }, no = async (...a) => (await A.handle(...a)).error;
@@ -59,7 +59,7 @@ test("with pretend add-ons", async t => {
   const key = n => s.catalogs.find(c => c.type === "movie" && c.name === n).key;
   assert.equal((await ok("catalog", key("Popular"), {})).length, 24); assert.equal((await ok("catalog", key("Popular"), { skip: 24 })).length, 24); await ok("catalog", key("New"), {}); assert.ok(mock.seen.includes("/cine/catalog/movie/year/genre=2026.json"));
   assert.equal((await ok("catalog", key("Popular"), { search: "salt & signal" }))[0].name, "Salt & Signal");
-  const show = await ok("meta", "series", "tt2000002"); assert.equal(show.videos.length, 13); assert.equal(show.videos[1].id, "tt2000002:1:1");
+  const show = await ok("meta", "series", "tt2000002");  assert.equal(show.titled, true, "the title is written in its picture"); assert.equal(show.videos.length, 13); assert.equal(show.videos[1].id, "tt2000002:1:1");
 
   const r = await ok("streams", "movie", "tt1000002", 5);
   assert.deepEqual(r.rows.map(x => x.group), ["FraMeSToR", "FLUX", "GONE", "SYNCOPY", "LOST", "NTb"]); assert.equal(r.rows[1].spares[0].from, "Second Source"); assert.equal(r.unusable, 1); assert.equal(r.notes[0].text, "Your Real-Debrid plan ends in 3 days");

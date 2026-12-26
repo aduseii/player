@@ -16,6 +16,7 @@ function start(port = 7200, clips = ""){
     const u = new URL(q.url, B), p = decodeURIComponent(u.pathname); seen.push(p); let m;
     const out = (x, s = 200, h = {}) => { r.writeHead(s, { "Content-Type": "application/json", ...h }); r.end(JSON.stringify(x)); };
     if ((m = /^\/(art|wide)\/(\d+)\.svg$/.exec(p))) { r.writeHead(200, { "Content-Type": "image/svg+xml" }); return r.end(m[1] === "art" ? art(+m[2], 300, 450) : art(+m[2], 1280, 720)); }
+    if (p === "/art/library.json") return out({ v: 1, t: {}, w: ["tt2000002"] });
     if (p === "/cine/manifest.json") return out({ id: "com.linvo.cinemeta", name: "Cinemeta", version: "3.0.14", types: ["movie", "series"], resources: ["catalog", "meta"], idPrefixes: ["tt"], catalogs: ["movie", "series"].flatMap(type => [
       { type, id: "top", name: "Popular", extra: [{ name: "genre", options: GENRES }, { name: "search" }, { name: "skip" }] }, { type, id: "year", name: "New", extra: [{ name: "genre", options: ["2026", "2025"], isRequired: true }, { name: "skip" }] }, { type, id: "calendar", name: "Hidden", extra: [{ name: "calendarVideosIds", isRequired: true }] }]) });
     if ((m = /^\/cine\/catalog\/(movie|series)\/(\w+)(?:\/(.*))?\.json$/.exec(p))) {
