@@ -233,7 +233,7 @@ const act = (d, label, note, onclick, more = {}) => h("button", { type: "button"
 const bestOf = r => { const s = r && r.rows[0]; return s ? [resName(s.res), s.audio.find(a => /atmos/i.test(a)) || s.hdr[0] || s.audio[0]].filter(Boolean).join(", ") : ""; };
 const versions = r => (r && r.rows.length ? `${r.rows.length} version${r.rows.length > 1 ? "s" : ""}${r.waiting && r.waiting.length ? " so far" : ""}` : r && !(r.waiting || []).length ? "None found" : "Looking…");
 const facts = M => h("p", { class: "dv-facts" }, [M.year.replace(/[-–]$/, " to now").replace(/-/, "–"), M.runtime.replace(/^(\d+) min$/, (x, n) => (n >= 60 ? `${Math.floor(n / 60)}h ${n % 60}m` : x)), M.genres.slice(0, 2).join(", "), M.rating && `IMDb ${M.rating}`].filter(Boolean).map(x => h("span", {}, x)));
-const short = t => { const s = String(t || ""); if (s.length < 320) return s; const c = s.slice(0, 320), i = c.lastIndexOf(". "); return i > 120 ? c.slice(0, i + 1) : c.replace(/\s\S*$/, "") + "…"; };
+const short = t => { const s = String(t || "").replace(/&amp;/g, "&"); if (s.length < 320) return s; const c = s.slice(0, 320), i = c.lastIndexOf(". "); return i > 120 ? c.slice(0, i + 1) : c.replace(/\s\S*$/, "") + "…"; };
 // The picture fills the window, whole; the words lie on its left and `low` is the strip along the bottom of the first screen
 function heroOf(info, low){
   const art = h("div", { class: "dv-art" }), el = h("div", { class: `dv-hero${low ? "" : " low"}` }, art, h("div", { class: "dv-info" }, backBtn(), info), low || null);

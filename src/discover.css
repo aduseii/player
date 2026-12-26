@@ -87,7 +87,7 @@
 .dv-hero{position:relative;display:flex;flex-direction:column;margin:calc(var(--head)*-1 - 8px) calc(var(--gap)*-1) 0;padding:calc(var(--head) + 4px) var(--gap) 24px;min-height:100vh}
 .dv-hero.low{min-height:0}
 .dv-art{position:absolute;inset:0;overflow:hidden;-webkit-mask-image:linear-gradient(#000 46%,rgba(0,0,0,.3) 78%,transparent);mask-image:linear-gradient(#000 46%,rgba(0,0,0,.3) 78%,transparent)}
-.dv-art::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.84),rgba(0,0,0,.56) 38%,transparent 66%)}
+.dv-art::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.84),rgba(0,0,0,.6) 680px,transparent 1120px)}
 .dv-art img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;object-position:50% 0;opacity:0;transition:opacity .25s}
 @media (max-aspect-ratio:16/9){.dv-art img{-webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}}
 .dv-art img.ok{opacity:1}
@@ -107,15 +107,17 @@
 .dv-about{font-size:18px;line-height:1.45;color:rgba(255,255,255,.92);max-width:62ch}
 .dv-cast{font-size:16px;color:rgba(255,255,255,.78)}
 .dv-acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px;width:min(720px,calc(100vw - var(--gap)*2))}
-.ta{display:flex;align-items:center;gap:12px;height:52px;padding:0 20px;border:0;border-radius:var(--r);background:rgba(255,255,255,.18);white-space:nowrap;color:var(--fg);font:700 18px var(--f-ui);text-align:left;cursor:pointer}
+.ta{display:flex;align-items:center;gap:12px;height:52px;padding:0 20px;border:0;border-radius:var(--r);background:rgba(58,60,64,.82);white-space:nowrap;color:var(--fg);font:700 18px var(--f-ui);text-align:left;cursor:pointer}
 .ta svg.i{width:21px;height:21px;stroke-width:2.4;flex:none}
 .ta em{font:500 16px var(--f-ui);opacity:.8}
-.ta:hover{background:rgba(255,255,255,.3)}
+.ta:hover{background:#55585e}
 .ta.main{background:var(--a);color:var(--a-ink)}
 .ta.main:hover{background:var(--a-hi)}
 .ta[aria-expanded="true"] svg.i{transform:rotate(180deg)}
 .dv-below:empty{display:none}
 .dv-low .dv-bar{margin-bottom:12px}
+.dv-low .btn{background:rgba(58,60,64,.82)}
+.dv-low .btn:hover{background:#55585e}
 .dv-below:has(>.dv-src[hidden]:only-child){display:none}
 .dv-alike{display:flex;flex-direction:column;gap:16px}
 /* one row of wide cards */
@@ -198,7 +200,7 @@
 .dv-hero::before{content:"";position:absolute;z-index:1;left:0;right:0;top:0;height:calc(var(--head)*1.7);background:linear-gradient(rgba(0,0,0,.82),rgba(0,0,0,.6) 45%,transparent);pointer-events:none}
 .dv-info,.dv-back{z-index:2;position:relative}
 /* a short window: the words give way, so the strip still shows */
-@media (max-height:820px) and (min-width:901px){
+@media (max-height:880px) and (min-width:901px){
   .dv-title{height:72px;margin-top:4px}
   .dv-words{margin-top:14px;gap:8px}
   .dv-hero:not(.low) .dv-cast{display:none}
