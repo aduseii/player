@@ -9,6 +9,7 @@ const { spawn } = require("node:child_process");
 
 const AGENT = "CraveLiveTV/1.0 (Windows)";
 const KEEP_MS = 60000, KEEP_BYTES = 160e6;      // what stays in memory: lets a recording start at the moment on screen
+const SILENT = 6000;                            // a channel this quiet is dialled again (longer when it always sends in big gulps)
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const quiet = f => { try { return f(); } catch { return undefined; } };
 
@@ -54,9 +55,9 @@ function create({ ffmpeg, folder, tmp, encoder = async () => null, encoderArgs =
 
   /* ---- the one connection to the provider ---- */
   class Hub {
-    constructor(urls){ this.id = ++ids; this.urls = urls; this.parts = []; this.bytes = 0; this.taps = new Set(); this.last = Date.now(); this.dead = false; }
+    constructor(urls){ this.id = ++ids; this.urls = urls; this.parts = []; this.bytes = 0; this.taps = new Set(); this.last = Date.now(); this.dead = false; this.ear = setInterval(() => this.listen(), 1000); }
     push(d){
-      const at = this.last = Date.now(); this.parts.push({ at, d }); this.bytes += d.length;
+      const at = Date.now(); if (this.up && this.last > this.up) this.gap = Math.max(this.gap || 0, at - this.last); this.last = at; this.parts.push({ at, d }); this.bytes += d.length;
       while (this.parts.length > 1 && (at - this.parts[0].at > KEEP_MS || this.bytes > KEEP_BYTES)) this.bytes -= this.parts.shift().d.length;
       for (const f of this.taps) f(d);
     }
@@ -81,6 +82,7 @@ function create({ ffmpeg, folder, tmp, encoder = async () => null, encoderArgs =
     }
     // HLS is read by FFmpeg and arrives here as an ordinary stream.
     async connectHls(url){
+      this.hls = true;
       const p = this.proc = run(["-nostdin", "-loglevel", "error", "-user_agent", AGENT, "-rw_timeout", "15000000", "-i", url, "-map", "0:v:0?", "-map", "0:a?", "-c", "copy", "-f", "mpegts", "pipe:1"], ["ignore", "pipe", "ignore"]);
       await this.flow(p.stdout);
     }
@@ -91,22 +93,36 @@ function create({ ffmpeg, folder, tmp, encoder = async () => null, encoderArgs =
         s.on("data", d => {
           if (this.dead) return;
           if (!started) { try { if (check) check(d); } catch (e) { clearTimeout(t); s.destroy(); reject(e); return; } started = true; this.current = s; this.up = Date.now(); clearTimeout(t); resolve(); }
-          this.push(d);
+          if (this.seam) this.join(d); else this.push(d);
         });
         s.on("end", end); s.on("error", end); s.on("close", end);
       });
     }
-    cut(){ this.current = null; if (this.req) this.req.destroy(); if (this.src) this.src.destroy(); if (this.proc) this.proc.kill(); this.req = this.src = this.proc = null; }
+    // After a redial many providers send the last few seconds again. Sent on as they are, the picture would jump back and
+    // stutter, so the new stream is held for a moment until the place where the old one stopped turns up.
+    join(d){
+      const s = this.seam; if (d) { if (!s.size) { s.at = Date.now(); s.t = setTimeout(() => { if (this.seam === s && !this.dead) this.join(); }, 1600); } s.parts.push(d); s.size += d.length; }
+      const all = Buffer.concat(s.parts), i = all.indexOf(s.tail); if (i < 0 && d && s.size < 12e6 && Date.now() - s.at < 1500) { s.parts = [all]; return; }
+      this.seam = null; clearTimeout(s.t); this.push(i < 0 ? all : all.subarray(i + s.tail.length));
+    }
+    mark(){
+      if (this.hls) return; const l = []; let n = 0; for (let i = this.parts.length - 1; i >= 0 && n < 4096; i -= 1) { l.unshift(this.parts[i].d); n += this.parts[i].d.length; }
+      const tail = Buffer.concat(l).subarray(-4096); let pad = 0; for (const x of tail) if (x === 255) pad += 1; if (tail.length < 4096 || pad > 2048) return;   // filler would match anywhere
+      this.seam = { tail: Buffer.from(tail), parts: [], size: 0, at: 0, t: 0 };
+    }
+    // Called once a second: a connection can stay open and send nothing.
+    listen(){ if (!this.dead && !this.dialling && this.current && Date.now() - Math.max(this.last, this.up || 0) > Math.min(12000, Math.max(SILENT, 2 * (this.gap || 0)))) { this.cut(); this.again(); } }
+    cut(){ if (this.seam) { clearTimeout(this.seam.t); this.seam = null; } this.current = null; if (this.req) this.req.destroy(); if (this.src) this.src.destroy(); if (this.proc) this.proc.kill(); this.req = this.src = this.proc = null; }
     // The provider hung up: dial again without disturbing a recording.
     async again(){
       if (this.dead || this.dialling) return; this.dialling = true; if (Date.now() - this.up > 20000) this.tries = 0;
       while (!this.dead && (this.tries = (this.tries || 0) + 1) <= 5) {
         this.cut(); await wait(300 * this.tries); if (this.dead) break;
-        try { await this.connect(this.urls[this.at || 0]); this.dialling = false; return; } catch { /* next try */ }
+        try { this.mark(); await this.connect(this.urls[this.at || 0]); this.dialling = false; return; } catch { /* next try */ }
       }
       this.dialling = false; this.close();
     }
-    close(){ if (this.dead) return; this.dead = true; this.cut(); closedAt = Date.now(); if (hub === this) hub = null; if (this.onclose) this.onclose(); }
+    close(){ if (this.dead) return; this.dead = true; clearInterval(this.ear); this.cut(); closedAt = Date.now(); if (hub === this) hub = null; if (this.onclose) this.onclose(); }
   }
 
   /* ---- what is inside the stream ---- */

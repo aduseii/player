@@ -21,16 +21,18 @@ const CH = {
   hevc: make("hevc", [...one, "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error:keyint=60", "-pix_fmt", "yuv420p"], ["-c:a", "aac"]),
   mpeg2: make("mpeg2", [...one, "-c:v", "mpeg2video", "-b:v", "4M", "-flags", "+ilme+ildct", "-pix_fmt", "yuv420p"], ["-c:a", "mp2"])
 };
-let open = 0, most = 0, total = 0, cut = null;
+let open = 0, most = 0, total = 0, cut = null, hush = null; let airFrom = 0;
 // Sends a few seconds at once and then keeps the pace of a real channel.
 const srv = http.createServer((q, r) => {
   const n = /\/(\w+)\.ts/.exec(q.url); if (q.url === "/list") { r.setHeader("Content-Type", "application/json"); return r.end(JSON.stringify({ ok: "é" })); }
   if (q.url === "/go/h264.ts") { r.writeHead(302, { Location: "/h264.ts" }); return r.end(); }
   if (!n || !CH[n[1]]) { r.writeHead(503); return r.end(); }
-  const b = CH[n[1]], rate = b.length / SECS; let at = Math.floor(rate * 3 / 188) * 188; open += 1; total += 1; most = Math.max(most, open);
-  r.writeHead(200, { "Content-Type": "video/mp2t" }); r.write(b.subarray(0, at));
-  const t = setInterval(() => { const e = Math.min(b.length, at + Math.ceil(rate / 10 / 188) * 188); if (at >= b.length) return r.end(); r.write(b.subarray(at, e)); at = e; }, 100);
-  cut = () => r.destroy(); r.on("close", () => { clearInterval(t); open -= 1; });
+  // /air/ is one broadcast that goes on whoever watches: a new connection gets the last 3 seconds and then follows it
+  const b = CH[n[1]], rate = b.length / SECS, air = q.url.startsWith("/air/"), now = () => Math.min(b.length, Math.floor(rate * (3 + (Date.now() - airFrom) / 1000) / 188) * 188); if (air && !airFrom) airFrom = Date.now();
+  let at = air ? now() : Math.floor(rate * 3 / 188) * 188, quiet = false; open += 1; total += 1; most = Math.max(most, open);
+  r.writeHead(200, { "Content-Type": "video/mp2t" }); r.write(b.subarray(air ? Math.max(0, at - Math.floor(rate * 3 / 188) * 188) : 0, at));
+  const t = setInterval(() => { if (quiet) return; const e = air ? now() : Math.min(b.length, at + Math.ceil(rate / 10 / 188) * 188); if (at >= b.length) return r.end(); r.write(b.subarray(at, e)); at = e; }, 100);
+  cut = () => r.destroy(); hush = () => { quiet = true; }; r.on("close", () => { clearInterval(t); open -= 1; });
 });
 
 (async () => {
@@ -69,6 +71,10 @@ const srv = http.createServer((q, r) => {
   await wait(2500); const before = total; cut(); await wait(3500); check("a dropped connection is dialled again", total === before + 1 && live.state().rec, { total, before });
   r = await post("play", { urls: [`${base}/two.ts`] }); await watch(r, 500); await w; for (let i = 0; i < 40 && !saved.length; i += 1) await wait(250);
   check("changing channel saves the recording", saved.length === 1 && saved[0].len > 3, saved); saved.length = 0;
+  // The picture must carry on where it was: every frame once, no jump back, no hole.
+  const steady = (b, name) => { const f = path.join(dir, name + ".mp4"); fs.writeFileSync(f, b); const t = ff(["-v", "error", "-i", f, "-map", "0:v", "-f", "framemd5", "-"]).stdout.split("\n").filter(l => l && l[0] !== "#").map(l => l.split(/,\s*/)); const at = t.map(x => +x[2]), gaps = at.slice(1).map((x, i) => x - at[i]), one = gaps.slice().sort((a, b) => a - b)[gaps.length >> 1]; return { frames: t.length, worst: Math.max(...gaps) / one, least: Math.min(...gaps) / one, twice: t.length - new Set(t.map(x => x[5])).size }; };
+  airFrom = 0; r = await post("play", { urls: [`${base}/air/h264.ts`] }); { const w = watch(r, 7000); await wait(3000); cut(); const x = steady((await w).b, "seam"); check("a dropped connection leaves no mark on the picture", x.frames > 200 && x.worst < 1.6 && x.least > .4 && !x.twice, x); }
+  live.stop(); await wait(300); airFrom = 0; r = await post("play", { urls: [`${base}/air/h264.ts`] }); { const w = watch(r, 13000); await wait(2000); const n = total; hush(); await wait(8500); check("a connection that goes silent is dialled again", total === n + 1, { total, n }); const x = steady((await w).b, "hush"); check("the picture goes on after the silence", x.frames > 300 && !x.twice, x); }
   r = await post("play", { urls: [`${base}/none.ts`, `${base}/go/h264.ts`] }); check("a dead address falls back to the next", r.ok); await watch(r, 500);
   r = await post("play", { urls: [`${base}/none.ts`] }); check("a dead channel says so", r.status === 503, r.status);
   r = await post("play", { urls: [`${base}/h264.ts`] }); const id2 = JSON.parse(decodeURIComponent(r.headers.get("X-Live"))).id; watch(r, 1500); await wait(1000); await post("record", { id: id2, name: "Quit", from: "FOX", behind: 0 }); await wait(2500); await live.shutdown();

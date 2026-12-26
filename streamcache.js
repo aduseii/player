@@ -3,27 +3,33 @@
 //  - keeps reading ahead of where you are, so forward skips land on data that is already here,
 //  - keeps what it fetched, so backward skips never re-download,
 //  - remembers where the link redirects to, so seeks skip the slow "resolve the link" step,
+//  - drops a connection that goes silent or crawls and asks again on a new one, before the picture runs dry,
+//  - uses more connections when the film needs it, and fewer when the server turns them away,
 //  - serves the picture, Crave's sound decoder, subtitles and clip export from one download.
 "use strict";
-const http = require("http"), path = require("path");
+const http = require("http"), os = require("os"), path = require("path");
 
 const CHUNK = 1 << 20;            // 1 MB pieces
 const BLOCK = 16;                 // pieces per in-memory block (16 MB)
 const RUN = 4;                    // pieces per request
-const WORKERS = 4;                // parallel connections
-const AHEAD = 128 * CHUNK;        // read this far ahead of where you're watching
-const KEEP = 256 * CHUNK;         // cache budget in RAM, including recent backward skips
+const WORKERS = 4, MOST = 8;      // parallel connections: to begin with, and when that isn't keeping up
+const BACK = 128;                 // pieces kept behind the picture, for skipping back
+const SOON = 24;                  // pieces this close to the picture are in a hurry
+const GIVE_UP = 90000;            // how long an outage may last before the player is told
+// Pieces read ahead of the picture (128 MB to 768 MB, by how much memory the PC has to spare). An 80 Mbps film uses 10 MB a second.
+const aheadFor = () => Math.round(Math.min(768, Math.max(128, Math.min(os.totalmem() * .06, os.freemem() * .25) / CHUNK)) / BLOCK) * BLOCK;
 
 class Stream {
   constructor(id, url, ua, headers = {}){
     Object.assign(this, { id, url, ua, headers, final: null, size: 0, type: "application/octet-stream", n: 0, have: null,
-      inflight: new Map(), waiters: new Map(), readers: new Set(), workers: 0, errors: 0, dead: false, focus: 0, blocks: new Map(), initial: new AbortController() });
+      inflight: new Map(), waiters: new Map(), readers: new Set(), workers: 0, errors: 0, dead: false, focus: 0, blocks: new Map(), initial: new AbortController(),
+      ahead: aheadFor(), limit: WORKERS, ceiling: MOST, lags: [], speeds: [], trouble: new Map(), part: new Map(), lost: 0, okAt: Date.now(), grewAt: 0, turnedAway: 0, meter: [], timer: null });
     this.ready = this.init();
   }
   async init(){
     for (let attempt = 0; ; attempt++) {
       try {
-        const signal = AbortSignal.any([this.initial.signal, AbortSignal.timeout(6500)]);
+        const signal = AbortSignal.any([this.initial.signal, AbortSignal.timeout(attempt ? 8000 : 12000)]);
         const r = await this.req(this.url, 0, CHUNK - 1, signal);
         const range = this.range(r);
         if (!range || range.start !== 0 || range.end !== Math.min(range.size, CHUNK) - 1) {
@@ -35,6 +41,7 @@ class Stream {
         this.type = r.headers.get("content-type") || this.type;
         this.size = range.size; this.n = Math.ceil(range.size / CHUNK); this.have = new Uint8Array(this.n);
         await this.consume(r, 0, range.end + 1);
+        this.timer = setInterval(() => this.tend(), 250);
         this.pump();
         return;
       } catch (error) {
@@ -70,24 +77,45 @@ class Stream {
   }
   // Write a response body into the cache, marking each 1 MB piece as it completes.
   async consume(r, start, end, run){
-    let pos = start, idle;
-    const arm = () => { if (run) { clearTimeout(idle); idle = setTimeout(() => run.ctl.abort(new Error("Media server stopped sending data")), 12000); } };
-    arm();
-    try {
-      for await (const part of r.body) {
+    let pos = start;
+    for await (const part of r.body) {
         if (this.dead) break;
-        arm();
+        const now = Date.now(); this.okAt = now; this.count(now, part.length);
+        if (run) { run.last = now; run.got += part.length; }
         const buf = Buffer.from(part);
         if (pos + buf.length > end) throw new Error("Media server sent more bytes than requested");
         this.writeAt(pos, buf);
         const before = Math.floor(pos / CHUNK); pos += buf.length;
         const done = pos >= this.size ? this.n : Math.floor(pos / CHUNK);
-        for (let c = before; c < done; c++) if (!this.have[c]) { this.have[c] = 1; this.wake(c); }
-
-      }
-      if (!this.dead && pos !== end) throw new Error("Media server interrupted a range response");
-    } finally { clearTimeout(idle); }
+        for (let c = before; c < done; c++) if (!this.have[c]) { this.have[c] = 1; this.trouble.delete(c); this.part.delete(c); this.wake(c); }
+        if (pos % CHUNK && pos < this.size) this.part.set(Math.floor(pos / CHUNK), pos % CHUNK);   // a piece cut short is continued, not fetched again
+    }
+    if (!this.dead && pos !== end) throw new Error("Media server interrupted a range response");
   }
+  count(now, bytes){ const m = this.meter, t = Math.floor(now / 500); if (m.length && m[m.length - 1].t === t) m[m.length - 1].n += bytes; else { m.push({ t, n: bytes }); if (m.length > 20) m.shift(); } }
+  // Bytes a second over the last few seconds of downloading.
+  speed(){ const t = Math.floor(Date.now() / 500), m = this.meter.filter(x => x.t < t && t - x.t <= 10); return m.length ? m.reduce((a, x) => a + x.n, 0) / Math.max(1, t - m[0].t) * 2 : 0; }
+  // How many pieces in a row are ready from the picture on.
+  inHand(){ let c = this.focus; while (c < this.n && this.have[c]) c++; return c - this.focus; }
+  // Four times a second: replace connections that hold things up, and add one when the film isn't getting ahead.
+  tend(){
+    if (this.dead || !this.have) return;
+    const now = Date.now(), mid = l => (l.length ? [...l].sort((a, b) => a - b)[l.length >> 1] : 0), lag = mid(this.lags), pace = run => run.got / Math.max(1, now - run.first) * 1000,
+      usual = Math.max(mid(this.speeds), ...[...this.inflight.values()].map(run => (run.first && now - run.first > 600 ? pace(run) : 0)));
+    let cut = false;
+    for (const [s, run] of this.inflight) {
+      if (run.ctl.signal.aborted) continue;
+      let c = s; while (c < run.end && this.have[c]) c++; if (c >= run.end) continue;
+      const blocking = (this.waiters.get(c) || []).some(w => w.reader.playback), soon = blocking || this.waiters.has(c) || (c >= this.focus && c < this.focus + SOON), again = this.trouble.get(c) || 0;
+      // more patience each time the same piece fails, so a server that is simply slow still gets there
+      const patience = Math.min(12000, Math.max(blocking ? 900 : soon ? 1500 : 4000, lag * 4) * 2 ** again), quiet = now - run.last > patience, age = now - (run.first || now);
+      const crawl = usual && again < 3 && age > patience && pace(run) < usual / 4;
+      if (quiet || crawl) { this.trouble.set(c, again + 1); run.ctl.abort(quiet ? "silent" : "slow"); cut = true; }
+    }
+    if (!cut && this.limit < this.ceiling && this.workers >= this.limit && now - this.grewAt > 500 && now - this.turnedAway > 30000 && this.inHand() < Math.min(this.ahead, this.n - this.focus, 64)) { this.limit++; this.grewAt = now; this.pump(); }
+  }
+  // The server allows fewer connections than were open: stay below that.
+  fewer(){ this.turnedAway = Date.now(); this.limit = Math.max(1, Math.min(this.limit, this.workers) - 1); this.ceiling = Math.max(this.limit, Math.min(this.ceiling, this.limit + 1)); }
   wake(c){ const w = this.waiters.get(c); if (w) { this.waiters.delete(c); w.forEach(f => f.ok()); } }
   wait(c, reader){
     if (this.have[c]) return Promise.resolve();
@@ -119,21 +147,19 @@ class Stream {
       (waiters.some(w => w.reader.playback) ? urgent : background).push(c);
     }
     const wanted = urgent.concat(background);
-    const lo = this.focus;
-    const ahead = Math.min(this.n, lo + AHEAD / CHUNK);
-    // Reclaim idle read-ahead connections after a jump. Keep one slot
-    // available for the next picture request while background readers work.
-    const missingPicture = urgent.some(c => !this.isInflight(c));
-    for (const [s, run] of this.inflight) {
-      const wantedRun = wanted.some(c => c >= s && c < run.end);
-      if (!wantedRun && (missingPicture || run.end <= lo || s >= ahead)) run.ctl.abort("superseded");
+    const lo = this.focus, ahead = Math.min(this.n, lo + this.ahead);
+    const live = [...this.inflight].filter(([, run]) => !run.ctl.signal.aborted), spare = [];
+    for (const [s, run] of live) {
+      if (wanted.some(c => c >= s && c < run.end)) continue;
+      if (run.end <= lo || s >= ahead) run.ctl.abort("superseded"); else spare.push([s, run]);   // left behind by a skip
     }
-    while (this.workers < WORKERS) {
+    // While the link is being looked up again, one connection asks and the others wait for its answer.
+    const most = this.final ? this.limit : 1;
+    // The picture is waiting for something nobody is fetching and every connection is busy: the one furthest ahead makes room.
+    if (this.workers >= most && spare.length && urgent.some(c => !this.isInflight(c)) && !live.some(([, run]) => run.ctl.signal.reason === "superseded")) spare.sort((a, b) => b[0] - a[0])[0][1].ctl.abort("superseded");
+    while (this.workers < most) {
       let s = wanted.find(c => !this.have[c] && !this.isInflight(c)) ?? -1;
-      if (s < 0) {
-        if (this.workers >= WORKERS - 1) break;
-        for (let c = lo; c < ahead; c++) if (!this.have[c] && !this.isInflight(c)) { s = c; break; }
-      }
+      if (s < 0) for (let c = lo; c < ahead; c++) if (!this.have[c] && !this.isInflight(c)) { s = c; break; }
       if (s < 0) break;
       let e = s + 1;
       while (e < this.n && e - s < RUN && !this.have[e] && !this.isInflight(e)) e++;
@@ -143,66 +169,77 @@ class Stream {
   }
   isInflight(c){ for (const [s, run] of this.inflight) if (c >= s && c < run.end) return true; return false; }
   async fetchRun(s, e){
-    const run = { end: e, ctl: new AbortController() };
+    const run = { end: e, ctl: new AbortController(), last: Date.now(), first: 0, got: 0 };
     this.inflight.set(s, run); this.workers++;
+    let status = 0;
     try {
-      const start = s * CHUNK, end = Math.min(this.size, e * CHUNK);
-      const request = async url => {
-        const timer = setTimeout(() => run.ctl.abort(new Error("Media server did not answer")), 9000);
-        try { return await this.req(url, start, end - 1, run.ctl.signal); }
-        finally { clearTimeout(timer); }
-      };
+      const start = s * CHUNK + (this.part.get(s) || 0), end = Math.min(this.size, e * CHUNK), asked = Date.now();
       const target = this.final || this.url;
-      let r = await request(target);
+      let r = await this.req(target, start, end - 1, run.ctl.signal);
       if (target !== this.url && [401, 403, 404, 410].includes(r.status)) {
         await r.body?.cancel();
         if (this.final === target) this.final = null;
-        r = await request(this.url);
+        run.last = Date.now();
+        r = await this.req(this.url, start, end - 1, run.ctl.signal);
       }
-      const range = this.range(r);
+      const range = this.range(r); status = r.status;
       if (!range || range.start !== start || range.end !== end - 1 || range.size !== this.size) {
         await r.body?.cancel();
         throw new Error("Media server rejected the requested range");
       }
       if (r.url) this.final = r.url;
+      const keep = (l, x) => { l.push(x); if (l.length > 15) l.shift(); };
+      run.first = run.last = Date.now(); keep(this.lags, run.first - asked);
       await this.consume(r, start, end, run);
-      this.errors = 0;
+      if (Date.now() > run.first + 50) keep(this.speeds, run.got / (Date.now() - run.first) * 1000);
+      this.errors = this.lost = 0;
     } catch (err) {
-      const retry = !this.dead && run.ctl.signal.reason !== "superseded";
-      if (retry && ++this.errors >= 8) {    // keep failing: let readers retry instead of hanging
-        for (const [c, list] of this.waiters) list.forEach(f => f.fail(err)); this.waiters.clear(); this.errors = 0;
+      const why = run.ctl.signal.reason;
+      if (!this.dead && why !== "superseded") {
+        const refused = status >= 400 && status !== 408;
+        if (refused && this.workers > 1) this.fewer();
+        else if (!run.got) {
+          // Nothing at all came. After a few of those the address itself may have gone bad: look the link up again.
+          this.errors++; if (++this.lost >= 6) { this.lost = 0; this.final = null; }
+        }
+        // Keep trying through an outage; tell the player only when the link is dead or it has lasted too long.
+        if (this.errors >= 8 && ([401, 403, 404, 410].includes(status) || Date.now() - this.okAt > GIVE_UP)) {
+          for (const [, list] of this.waiters) list.forEach(f => f.fail(err)); this.waiters.clear(); this.errors = 0;
+        }
+        if (refused || (!run.got && !why)) await new Promise(r => setTimeout(r, Math.min(3000, 300 * Math.max(1, this.errors))));
       }
-      if (retry) await new Promise(r => setTimeout(r, Math.min(4000, 300 * this.errors)));
     } finally {
       this.inflight.delete(s); this.workers--;
       if (!this.dead) setImmediate(() => this.pump());
     }
   }
-  // Drop memory blocks furthest from the picture first.
+  // Drop memory blocks furthest from the picture first; the room behind it is smaller than the room ahead.
   trim(lo){
-    const excess = this.blocks.size - Math.floor(KEEP / (BLOCK * CHUNK));
+    const excess = this.blocks.size - (this.ahead + BACK) / BLOCK - 1;
     if (excess <= 0) return;
     const here = Math.floor(lo / BLOCK);
     const busy = new Set([...this.readers].map(r => Math.floor(r.chunk / BLOCK)));
     for (const [s, run] of this.inflight) {
       for (let b = Math.floor(s / BLOCK); b <= Math.floor((run.end - 1) / BLOCK); b++) busy.add(b);
     }
-    const far = [...this.blocks.keys()].filter(b => Math.abs(b - here) > 2 && !busy.has(b))
-      .sort((a, b) => Math.abs(b - here) - Math.abs(a - here));
+    const away = b => (b < here ? (here - b) * this.ahead / BACK : b - here);
+    const far = [...this.blocks.keys()].filter(b => Math.abs(b - here) > 2 && !busy.has(b)).sort((a, b) => away(b) - away(a));
     for (const b of far.slice(0, excess)) {
-      for (let c = b * BLOCK; c < Math.min(this.n, (b + 1) * BLOCK); c++) this.have[c] = 0;
+      for (let c = b * BLOCK; c < Math.min(this.n, (b + 1) * BLOCK); c++) { this.have[c] = 0; this.part.delete(c); }
       this.blocks.delete(b);
     }
   }
 
   close(){
-    this.dead = true;
+    this.dead = true; clearInterval(this.timer);
     this.initial.abort();
     for (const run of this.inflight.values()) run.ctl.abort();
     for (const [, list] of this.waiters) list.forEach(f => f.fail(new Error("closed"))); this.waiters.clear();
     this.blocks.clear();
   }
-  stats(){ let got = 0; if (this.have) for (let c = 0; c < this.n; c++) got += this.have[c]; return { size: this.size, cached: got * CHUNK, connections: this.workers }; }
+  stats(){ let got = 0; if (this.have) for (let c = 0; c < this.n; c++) got += this.have[c]; const next = this.have ? this.inHand() : 0;
+    // full: everything it wants to read ahead is here, so the speed says nothing about the server
+    return { size: this.size, cached: got * CHUNK, connections: this.workers, ahead: next * CHUNK, full: !!this.have && next >= Math.min(this.ahead, this.n - this.focus) - RUN, speed: Math.round(this.speed()) }; }
 }
 
 function create({ ua }){

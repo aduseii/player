@@ -1395,6 +1395,8 @@ html[data-look="tv"] .tab[aria-selected="true"] .count{color:color-mix(in srgb,v
         <label class="switch"><input type="checkbox" id="setSaveSubs"><i></i></label></div>
       <div class="set" id="streamCacheRow" hidden><div class="d"><strong>Fast skipping on links</strong><span>Reads ahead over several connections and keeps recent video data in memory. Applies to the next link you open.</span></div>
         <label class="switch"><input type="checkbox" id="setStreamCache"><i></i></label></div>
+      <div class="set" id="autoLighterRow" hidden><div class="d"><strong>Switch when a source is too slow</strong><span>For movies and shows. If a source can't keep up, Crave carries on from the same spot with one that can.</span></div>
+        <label class="switch"><input type="checkbox" id="setAutoLighter"><i></i></label></div>
       <div class="set" id="gpuRow" hidden><div class="d"><strong>Graphics card</strong><span id="gpuText">Checking…</span></div></div>
       <div class="set"><div class="d"><strong>Ambient glow</strong><span>Lights the space around the player with colours from the video.</span></div>
         <label class="switch"><input type="checkbox" id="setAmbient"><i></i></label></div>
@@ -1511,7 +1513,7 @@ const store = {
   get(k, d){ try { const x = localStorage.getItem("crave:" + k); return x == null ? d : JSON.parse(x); } catch { return d; } },
   set(k, val){ try { localStorage.setItem("crave:" + k, JSON.stringify(val)); } catch {} }
 };
-const DEF = { wm:{ pos:"tl", size:12, opacity:100, margin:3, preview:true, last:null }, audio:{ decoder:"auto", surround:false, night:false, dialogue:false }, theme:"dark", ctrlLayout:"below", streamCache:true, ambient:true, subPos:7, oneLiner:false, shotsMode:false, sidecarSubs:true, saveSubs:true, subLang:"en", shotSubs:true, subStyle:{ color:"#ffffff", edge:"shadow", bg:"none", bgColor:"#000000", bgOpacity:60 }, hdr:"off", subSize:"medium", autoSubs:true, skip:10, speed:1, fmt:"image/png", autoDl:false, resume:true, autoNext:true, stats:true, volume:1, muted:false };
+const DEF = { wm:{ pos:"tl", size:12, opacity:100, margin:3, preview:true, last:null }, audio:{ decoder:"auto", surround:false, night:false, dialogue:false }, theme:"dark", ctrlLayout:"below", streamCache:true, autoLighter:true, ambient:true, subPos:7, oneLiner:false, shotsMode:false, sidecarSubs:true, saveSubs:true, subLang:"en", shotSubs:true, subStyle:{ color:"#ffffff", edge:"shadow", bg:"none", bgColor:"#000000", bgOpacity:60 }, hdr:"off", subSize:"medium", autoSubs:true, skip:10, speed:1, fmt:"image/png", autoDl:false, resume:true, autoNext:true, stats:true, volume:1, muted:false };
 const S = Object.assign({}, DEF, store.get("settings", {}));
 const saveSettings = () => store.set("settings", S);
 // Appearance: light, dark, or follow Windows. Set before anything draws so there is no flash.
@@ -1876,14 +1878,17 @@ async function playHls(url){
   if (v.canPlayType("application/vnd.apple.mpegurl") && !window.MediaSource) { v.src = url; return; }
   await loadLib("hls");
   if (!window.Hls.isSupported()) { v.src = url; return; }
-  const hls = new window.Hls({ enableWorker: true, lowLatencyMode: false, maxBufferLength: 60 });
+  const hls = new window.Hls({ enableWorker: true, lowLatencyMode: false, maxBufferLength: 90, maxBufferSize: 150e6 }); let again = 0;
   hls.on(window.Hls.Events.ERROR, (_, d) => {
     if (!d.fatal) return;
     if (d.type === window.Hls.ErrorTypes.MEDIA_ERROR) { hls.recoverMediaError(); return; }
+    // the connection dropped partway: keep asking for a while, there is often enough in hand to cover it
+    if (d.type === window.Hls.ErrorTypes.NETWORK_ERROR && v.readyState > 0 && again < 6) { const w = 1000 * 2 ** again++; setTimeout(() => { if (engine && engine.hls === hls) hls.startLoad(); }, w); return; }
     showError("Stream stopped", d.type === window.Hls.ErrorTypes.NETWORK_ERROR
       ? "The stream couldn't be reached. The link may have expired, or the site doesn't allow playback from other pages."
       : "The stream failed: " + d.details);
   });
+  hls.on(window.Hls.Events.FRAG_BUFFERED, () => { again = 0; });
   hls.on(window.Hls.Events.MANIFEST_PARSED, (_, d) => { cur.levels = d.levels.map(l => l.height).filter(Boolean); renderRailIfInfo(); });
   hls.loadSource(url); hls.attachMedia(v);
   engine = { destroy: () => hls.destroy(), hls };
@@ -2010,6 +2015,10 @@ function saveThumb(id, force){
     const full = !!(N && N.thumbSave), w = Math.min(full ? 1920 : 960, v.videoWidth), h = Math.round(w * v.videoHeight / v.videoWidth);
     const src = (typeof hdrActive === "function" && hdrActive()) ? hdrFrameCanvas() : null;
     const c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").drawImage(src || v, 0, 0, w, h);
+    if (full && !force) {   // made in the background: squeezing a full-size still in one go can make the picture hitch
+      c.toBlob(b => { if (!b) return; const f = new FileReader(); f.onload = () => { thumbCache[id] = f.result; N.thumbSave(id, f.result); }; f.readAsDataURL(b); }, "image/jpeg", 0.92);
+      return;
+    }
     const url = c.toDataURL("image/jpeg", full ? 0.92 : 0.82);
     thumbCache[id] = url;
     if (full) { N.thumbSave(id, url); return; }
@@ -2215,9 +2224,9 @@ document.addEventListener("fullscreenchange", applyCtrlLayout);
 try { new ResizeObserver(() => { if (barBelow()) stage.style.setProperty("--bar", $("#hud").offsetHeight + "px"); }).observe($("#hud")); } catch {}
 document.addEventListener("click", e => { const b = e.target.closest("[data-ctrl-opt]"); if (b) { S.ctrlLayout = b.dataset.ctrlOpt; saveSettings(); applyCtrlLayout(); } });
 const amb = $("#ambient"), ambCtx = amb.getContext("2d");
-let ambT = 0;
+let ambT = 0, struggling = false;   // the glow makes way when the PC can't draw every frame in time
 function ambient(){
-  const on = S.ambient !== false && cur && v.videoWidth && !document.fullscreenElement && !$("#view-board").hidden;
+  const on = S.ambient !== false && !struggling && cur && v.videoWidth && !document.fullscreenElement && !$("#view-board").hidden;
   amb.hidden = !on; if (!on) return;
   try { ambCtx.globalAlpha = ambT ? 0.35 : 1; ambCtx.drawImage(v, 0, 0, amb.width, amb.height); ambT = 1; } catch {}
 }
@@ -2692,7 +2701,7 @@ function bindSettings(){
   const sel = (id, key, num) => { const el = $(id); el.value = String(S[key]); el.onchange = () => { S[key] = num ? +el.value : el.value; saveSettings(); renderSkipLabels(); }; };
   const sw = (id, key, after) => { const el = $(id); el.checked = !!S[key]; el.onchange = () => { S[key] = el.checked; saveSettings(); after && after(); }; };
   sel("#setSkip", "skip", true); sel("#setSpeed", "speed", true); sel("#setFmt", "fmt");
-  sw("#setAutoDl", "autoDl"); sw("#setShotSubs", "shotSubs"); sw("#setOneLiner", "oneLiner", () => { renderCues(); renderMenuIfOpen(); }); sw("#setShotsMode", "shotsMode", () => { renderShotsMode(); renderMenuIfOpen(); }); sw("#setAmbient", "ambient", () => ambient()); sw("#setStreamCache", "streamCache"); $("#streamCacheRow").hidden = !(N && N.streamOpen); sw("#setSidecar", "sidecarSubs"); sw("#setSaveSubs", "saveSubs"); sw("#setResume", "resume"); sw("#setAutoSubs", "autoSubs"); sw("#setAutoNext", "autoNext"); sw("#setStats", "stats", () => { if (cur && cur.torrent) renderStats(); });
+  sw("#setAutoDl", "autoDl"); sw("#setShotSubs", "shotSubs"); sw("#setOneLiner", "oneLiner", () => { renderCues(); renderMenuIfOpen(); }); sw("#setShotsMode", "shotsMode", () => { renderShotsMode(); renderMenuIfOpen(); }); sw("#setAmbient", "ambient", () => ambient()); sw("#setStreamCache", "streamCache"); sw("#setAutoLighter", "autoLighter"); $("#autoLighterRow").hidden = !(N && N.discover); $("#streamCacheRow").hidden = !(N && N.streamOpen); sw("#setSidecar", "sidecarSubs"); sw("#setSaveSubs", "saveSubs"); sw("#setResume", "resume"); sw("#setAutoSubs", "autoSubs"); sw("#setAutoNext", "autoNext"); sw("#setStats", "stats", () => { if (cur && cur.torrent) renderStats(); });
 }
 
 /* ---------------- input: link bar, files, drop, paste ---------------- */
@@ -3559,6 +3568,50 @@ v.addEventListener("timeupdate", () => {
   else ext.a.playbackRate = Math.abs(drift) > .025 ? v.playbackRate * (drift > 0 ? .97 : 1.03) : v.playbackRate;
   if (ext.live) { ext.flow(); ext.watch(); if (ext.a.paused && ext.a.readyState > 2) ext.a.play().catch(() => {}); }
 });
+/* ---------------- keeping links smooth ----------------
+   A link that runs dry is held until there is a real cushion, instead of playing on a second at a time, and a source that
+   can't keep up is swapped for one that can. The numbers come from the stream cache (streamcache.js). */
+let fillHold = null, netBest = 0;
+const inPlayer = () => { const t = v.currentTime, b = v.buffered; for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.3 && b.end(i) >= t) return b.end(i) - t; return 0; };
+async function supply(me){
+  const st = await N.streamStats(me.streamId).catch(() => null), d = v.duration; if (!st || cur !== me || !st.size || !isFinite(d) || !d) return null;
+  const rate = st.size / d; if (!st.full && st.ahead < 64 << 20) netBest = Math.max(netBest, st.speed);
+  return { ...st, rate, secs: inPlayer() + st.ahead / rate };
+}
+function holdToFill(need){
+  if (fillHold || soundHold || v.paused || v.ended) return;
+  fillHold = { me: cur, need, since: performance.now() }; $("#stage").classList.add("sound-wait"); $("#spinner").hidden = false; v.pause();
+}
+function endFill(play){ if (!fillHold) return; fillHold = null; $("#stage").classList.remove("sound-wait"); $("#spinner").hidden = true; if (play) v.play().catch(() => {}); }
+v.addEventListener("play", () => endFill(false)); v.addEventListener("emptied", () => endFill(false));
+v.addEventListener("seeking", () => { if (cur) cur.seekAt = performance.now(); });
+v.addEventListener("waiting", () => {
+  const me = cur; if (!me || !me.streamId || v.seeking || fillHold || performance.now() - (me.seekAt || 0) < 2000) return;
+  setTimeout(() => {   // a wait that is over at once is not worth stopping for
+    if (cur !== me || v.paused || v.seeking || v.readyState > 2) return;
+    me.dry = (me.dry || []).filter(t => performance.now() - t < 300000); me.dry.push(performance.now()); holdToFill(Math.min(20, 3 * 2 ** (me.dry.length - 1)));
+  }, 250);
+});
+v.addEventListener("playing", async () => { const me = cur; if (!me || !me.streamId || me.begun) return; me.begun = performance.now(); const s = await supply(me); if (s && !s.full && s.secs < 2) holdToFill(3); });
+function tooSlow(me, s){
+  if (me.slowTold) return; const most = 0.75 * Math.max(s.speed, netBest) * v.duration;
+  const to = me.title && titleHooks && S.autoLighter !== false ? titleHooks.lighter(me.title, most, v.currentTime) : null; me.slowTold = true;
+  if (to) { toast("That source was too slow, so Crave switched to " + to + "."); return; }
+  showBanner({ id: "slow", text: "This link sends the video slower than it plays, so it may stop to fill up now and then.", actions: [
+    ...(me.title && titleHooks && titleHooks.another(me.title, true) ? [{ label: "Try another source", primary: true, fn: () => { hideBanner("slow"); if (cur === me) titleHooks.another(me.title); } }] : []), { label: "Dismiss", fn: () => hideBanner("slow") }] });
+}
+setInterval(async () => {
+  const me = cur; if (!me || !me.streamId || !N || !N.streamStats || (v.paused && !fillHold) || v.seeking) return;
+  const s = await supply(me); if (!s) return; const h = fillHold, now = performance.now();
+  if (h && h.me === me && (s.full || s.secs >= h.need || (s.secs >= 3 && s.speed > s.rate * 2) || (now - h.since > 25000 && s.secs >= 1))) endFill(true);
+  // slower than the film for ten seconds with little in hand, or dry three times in five minutes
+  const slow = !s.full && s.secs < 20 && now - (me.begun || now) > 6000 && now - (me.seekAt || 0) > 6000 && s.speed < s.rate * 0.95; me.slowFor = slow ? (me.slowFor || 0) + 1 : 0;
+  if (me.slowFor >= 20 || ((me.dry || []).length >= 3 && s.speed < s.rate * 1.3)) tooSlow(me, s);
+}, 500);
+// Frames that come out too late: give the picture everything until the video is closed.
+{ let last = null, bad = 0; v.addEventListener("emptied", () => { last = null; bad = 0; struggling = false; });
+  setInterval(() => { if (v.paused || v.seeking || document.hidden || !v.getVideoPlaybackQuality) { last = null; return; } const q = v.getVideoPlaybackQuality(), a = last; last = q; if (!a || q.totalVideoFrames - a.totalVideoFrames < 20) return;
+    bad = (q.droppedVideoFrames - a.droppedVideoFrames) / (q.totalVideoFrames - a.totalVideoFrames) > .04 ? bad + 1 : 0; if (bad >= 3 && !struggling) { struggling = true; ambient(); } }, 3000); }
 // Built-in sound that stops partway (seen with some streamed MKVs): hand the sound to Crave's decoder.
 const nat = { id: null, d: -1, t: 0 };
 v.addEventListener("seeking", () => { nat.t = v.currentTime; });
@@ -5589,7 +5642,7 @@ function pickThumbFile(){
   };
   const groups = [
     ["general", "General", [[null, ["Updates", "Appearance", "Controls"]], ["Colours", ["Accent colour", "Background"]], ["Performance", ["#gpuRow", "Ambient glow"]]]],
-    ["playback", "Playback", [[null, ["Skip interval", "Default speed", "Resume where", "Play next"]], ["Links and torrents", ["#streamCacheRow", "Show torrent stats"]]]],
+    ["playback", "Playback", [[null, ["Skip interval", "Default speed", "Resume where", "Play next"]], ["Links and torrents", ["#streamCacheRow", "#autoLighterRow", "Show torrent stats"]]]],
     ["subs", "Subtitles", [[null, ["Turn on English", "One-liner"]], ["Look", ["#subStyleCard", "Subtitle font"]], ["Subtitle files", ["#sidecarRow", "#saveSubsRow"]], ["Downloading", ["#subAcctCard"]]]],
     ["shots", "Screenshots and clips", [[null, ["Shots mode", "Screenshot format", "Subtitles in screenshots"]], ["Saving", ["Save shots to a folder", "Save locations"]], ["Logos", ["#logoCard"]]]],
     ["library", "Library", [[null, ["Clear history"]]]]

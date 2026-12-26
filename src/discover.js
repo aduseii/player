@@ -201,6 +201,11 @@ function resume(e, at){
 }
 // The next source for what is playing. With look, only says whether there is one.
 function another(t, look){ const p = playing && playing.video === t.video ? playing : null, s = p && p.others().find(x => !p.tried.has(x.url)); if (look) return !!s; if (s) start(t, s, p.others, undefined, p.tried); }
+// The best source not used yet that is no bigger than this and ready to play, from the same spot. Says what it is, or null.
+function lighter(t, most, at){
+  const p = playing && playing.video === t.video ? playing : null, s = p && p.tried.size < 5 && p.others().find(x => !p.tried.has(x.url) && x.size && x.size <= most && x.cached !== false); if (!s) return null;
+  start(t, s, p.others, at, p.tried); return [s.res ? resName(s.res) : "another one", size(s.size)].join(", ");
+}
 
 /* ---------------- the list of sources ---------------- */
 let tokens = 0; const live = new Map();
@@ -279,7 +284,7 @@ async function shown(){
   try { await refreshState(ask("state")); if (state.stale) { if (state.catalogs.length) first.render(); await refreshState(ask("refresh")); } first.render(); } catch (e) { opened = false; first.el.lastChild.replaceChildren(h("p", { class: "dv-note bad" }, e.message)); }
 }
 C.attach({
-  shown, resume, another, finished: e => { if (e.title.id) setWatched(e.title.video, true); },
+  shown, resume, another, lighter, finished: e => { if (e.title.id) setWatched(e.title.video, true); },
   search: async t => { while (stack.length > 1) back(); if (!state) await refreshState(ask("state")); first.find(t); },
   sources: t => { if (!t.id) return; const p = top(); if (p && p.video === t.video) return; while (stack.length > 1) stack.pop(); open(titlePage({ id: t.id, type: t.type, name: t.name, poster: t.poster }, t.season != null ? t.video : null)); }
 });
