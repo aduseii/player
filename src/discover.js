@@ -12,7 +12,7 @@ function h(tag, props, ...kids){
   el.append(...kids.flat(9).filter(x => x != null && x !== false && x !== "")); return el;
 }
 function icon(d){ const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("class", "i"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); for (const x of d.split("|")) { const p = document.createElementNS(s.namespaceURI, "path"); p.setAttribute("d", x); s.append(p); } return s; }
-const I = { back: "M15 5l-7 7 7 7", play: "M7 4.5v15l12-7.5z", gear: "M4 7h9M17 7h3M4 17h3M11 17h9|M15 4.5v5M9 14.5v5", x: "M6 6l12 12M18 6L6 18", plus: "M12 5v14M5 12h14", check: "M5 12.5l4.5 4.5L19 7.5", up: "M6 15l6-6 6 6", down: "M6 9l6 6 6-6", left: "M15 5l-7 7 7 7", right: "M9 5l7 7-7 7" };
+const I = { back: "M15 5l-7 7 7 7", play: "M7 4.5v15l12-7.5z", gear: "M4 7h9M17 7h3M4 17h3M11 17h9|M15 4.5v5M9 14.5v5", x: "M6 6l12 12M18 6L6 18", plus: "M12 5v14M5 12h14", check: "M5 12.5l4.5 4.5L19 7.5", dl: "M12 4v11M7 10l5 5 5-5M5 20h14", pause: "M8 5v14M16 5v14", folder: "M3 6h6l2 2h10v11H3z", up: "M6 15l6-6 6 6", down: "M6 9l6 6 6-6", left: "M15 5l-7 7 7 7", right: "M9 5l7 7-7 7" };
 const playIcon = () => { const s = icon(I.play); s.firstChild.setAttribute("fill", "currentColor"); return s; };
 const btn = (label, onclick, cls = "", more = {}) => h("button", { type: "button", class: `btn ${cls}`.trim(), onclick, ...more }, label);
 const iconBtn = (d, label, onclick, more = {}) => h("button", { type: "button", class: "iconbtn", title: label, "aria-label": label, onclick, ...more }, d === "play" ? playIcon() : icon(d));
@@ -62,6 +62,10 @@ const known = new Map();
 function details(m){ const k = m.type + m.id; if (!known.has(k)) { const p = ask("meta", m.type, m.id); known.set(k, p); p.catch(() => known.delete(k)); } return known.get(k); }
 
 const loading = text => h("p", { class: "dv-wait", role: "status" }, h("i", {}), text);
+
+// saved files: the screens are src/downloads.js
+const DL = window.CraveDownloads ? window.CraveDownloads({ C, h, icon, I, btn, iconBtn, act: (...a) => act(...a), pic, size, resName, loading, ask, details, nameOf: t => nameOf(t), open: p => open(p), goTitle: (...a) => goTitle(...a), showPage: () => browse("downloads"), titleOf: (...a) => titleOf(...a), hasAddons: () => !!state && state.addons.some(a => a.on && a.streams), setup: () => open(setupPage()), playSaved: (d, at) => playSaved(d, at) }) : null;
+const saved = video => (DL ? DL.saved(video) : null);
 
 /* ---------------- what is remembered in this window's storage: my list and what was watched ---------------- */
 let mine = C.store.get("mylist", []), watched = C.store.get("watched", {});
@@ -148,7 +152,7 @@ function continueItems(type, again){
 function goTitle(m, video){ C.closeSearch(); const fromHome = root.closest(".view").hidden; if (fromHome) C.show(); if (fromHome) while (stack.length > 1) stack.pop(); const p = titlePage(m, video); p.home = fromHome; open(p); }
 // The rows of Home, Shows and Movies: what you are in the middle of, then the lists of the catalogues
 function rows(box, type){
-  const cont = h("div", { class: "or-cont" }), rest = h("div", { class: "or-rest" }); box.replaceChildren(cont, rest); let sig = "", contRow = null, built = "", firstBig = null;
+  const cont = h("div", { class: "or-cont" }), rest = h("div", { class: "or-rest" }), kept = h("div", { class: "or-cont" }); let keptSig = ""; box.replaceChildren(cont, kept, rest); let sig = "", contRow = null, built = "", firstBig = null;
   const wants = c => c.browse && (!type || (type === "movie") === (c.type === "movie"));
   function top1(){
     const l = continueItems(type, () => { sig = ""; draw1(); }), s = JSON.stringify(l.map(x => [x.key, x.sub, x.art && x.art.length])); if (s === sig) { if (contRow) contRow.recolour(); else if (firstBig) firstBig.recolour(); return; } sig = s;
@@ -164,11 +168,13 @@ function rows(box, type){
     const files = type ? [] : C.library().filter(e => !e.title && !e.hide && (e.done || !(e.pos > 5))).slice(0, 12); if (files.length) { const r = openRow("Opened on this PC", files.map(e => ({ name: C.label(e), poster: "", art: C.thumb(e), sub: e.done ? "Watched" : "", go: () => C.playEntry(e) }))); rest.children[1] ? rest.children[1].before(r.el) : rest.append(r.el); }
   }
   const nothing = () => h("div", { class: "blank" }, h("strong", {}, "The catalogue didn't load"), "Check your connection. You can still open files from this PC. ", h("p", {}, btn("Try again", () => { built = ""; reload(true).then(lists); })));
-  function draw1(){ top1(); lists(); }
+  // what is saved on this PC, which is all there is without a connection
+  function keep(){ const l = DL ? DL.titles(type) : [], s = l.map(d => d.key + d.sub).join(); if (s === keptSig) return; keptSig = s; kept.replaceChildren(...(l.length ? [openRow("Downloaded", l, { more: () => browse("downloads") }).el] : [])); }
+  function draw1(){ top1(); keep(); lists(); }
   return { draw: draw1 };
 }
 function libTabs(el, now){
-  const l = [["library", "Played"], ["mine", "My list"], ...(state && state.debrid.some(d => d.linked) ? [["files", "Debrid files"]] : [])]; el.hidden = false;
+  const l = [["library", "Played"], ["mine", "My list"], ...(DL ? [["downloads", "Downloads"]] : []), ...(state && state.debrid.some(d => d.linked) ? [["files", "Debrid files"]] : [])]; el.hidden = false;
   el.replaceChildren(...l.map(([id, n]) => h("button", { type: "button", role: "radio", "aria-checked": String(id === now), onclick: () => (id === "library" ? C.showLibrary() : browse(id)) }, n)));
 }
 function browse(kind){ mode = kind; C.store.set("dvmode", kind); while (stack.length > 1) { const p = stack.pop(); if (p.leave) p.leave(); } if (first) first.clear(); C.show(); if (first && state) { draw(); first.render(); } }
@@ -178,7 +184,7 @@ function home(){
   function render(){
     if (!state) return; if (top() !== page) return; const me = ++turn, text = q; C.mark(text ? "" : mode);
     if (text.length > 1) { r = null; tint(""); bar.replaceChildren(h("h1", {}, `Results for “${text}”`)); search(text, me); return; }
-    if (mode === "mine" || mode === "files") { r = null; tint(""); const seg = h("div", { class: "seg", role: "radiogroup", "aria-label": "What to show" }); libTabs(seg, mode); bar.replaceChildren(h("h1", {}, "Library"), seg); if (mode === "files") cloud(me);
+    if (mode === "mine" || mode === "files" || mode === "downloads") { r = null; tint(""); const seg = h("div", { class: "seg", role: "radiogroup", "aria-label": "What to show" }); libTabs(seg, mode); bar.replaceChildren(h("h1", {}, "Library"), seg); if (mode === "files") cloud(me); else if (mode === "downloads") body.replaceChildren(DL.page());
       else body.replaceChildren(mine.length ? h("div", { class: "dv-grid" }, mine.map(titleCard)) : h("div", { class: "blank" }, h("strong", {}, "Your list is empty"), "Open a movie or show and choose Add to my list.")); return; }
     bar.replaceChildren(h("h1", {}, mode === "movie" ? "Movies" : "Shows"), h("span", { class: "grow" }), addons());
     if (!r || rType !== mode) { const box = h("div", { class: "dv-rows" }); body.replaceChildren(...[state.addons.some(a => a.on && a.streams) ? null : welcome(() => { r = null; render(); }), box].filter(Boolean)); r = rows(box, mode); rType = mode; } r.draw();
@@ -198,9 +204,9 @@ function home(){
     const box = h("div", { class: "dv-list" }), show = t => box.replaceChildren(...r.files.filter(f => f.name.toLowerCase().replace(/[._]/g, " ").includes(t)).slice(0, 300).map(f => fileRow(f.name, [f.from, size(f.size), f.at && day(f.at)], () => open(filesPage(f))))); show("");
     body.replaceChildren(...[...r.failed.map(f => h("p", { class: "dv-note bad" }, f)), r.files.length ? h("input", { class: "search", type: "search", placeholder: "Filter your files", "aria-label": "Filter your files", oninput: e => show(e.target.value.trim().toLowerCase()) }) : null, r.files.length ? box : r.failed.length ? null : h("div", { class: "blank" }, h("strong", {}, "No finished files"), "What you save in your debrid account shows up here.")].filter(Boolean));
   }
-  const page = { el, again: () => { if (!q && mode !== "files") render(); }, render, clear: () => { q = ""; }, find: t => { q = t.trim(); render(); } }; return page;
+  const page = { el, again: () => { if (!q && mode !== "files" && mode !== "downloads") render(); }, render, clear: () => { q = ""; }, find: t => { q = t.trim(); render(); } }; return page;
 }
-const fileRow = (name, bits, onclick) => h("button", { type: "button", class: "dv-file", onclick }, h("b", {}, name), h("span", {}, bits.filter(Boolean).join(", ")));
+const fileRow = (name, bits, onclick, more) => { const b = h("button", { type: "button", class: "dv-file", onclick }, h("b", {}, name), h("span", {}, bits.filter(Boolean).join(", "))); return more ? h("div", { class: "dv-filex" }, b, more) : b; };
 function listPage(c, name){
   const grid = h("div", { class: "dv-grid" }), end = h("div", { class: "dv-end" }), genre = c.genres.length ? h("select", { "aria-label": "Genre", onchange: () => start() }, c.needGenre ? null : h("option", { value: "" }, "All genres"), c.genres.map(g => h("option", { value: g }, g))) : null;
   let skip = 0, busy = false, done = false, turn = 0; const seen = new Set();
@@ -219,7 +225,7 @@ function filesPage(item){
   async function play(f, at){
     try { const url = await ask("cloudOpen", item, f.ref), id = `cloud:${item.service}:${item.id}:${f.name}`; C.play({ id, url, name: f.name, release: f.name, title: { type: "file", name: f.name, video: id, item: { service: item.service, id: item.id, n: item.n }, ref: f.ref } }, at); } catch (e) { C.toast(e.message, true); }
   }
-  return { play, el: h("div", { class: "dv" }, h("div", { class: "dv-bar" }, backBtn(), h("h1", {}, item.name)), box), enter: () => ask("cloudFiles", item).then(l => box.replaceChildren(...(l.length ? l.map(f => fileRow(f.name, [size(f.size)], () => play(f))) : [h("div", { class: "blank" }, "There is no video in here.")])), e => box.replaceChildren(h("p", { class: "dv-note bad" }, e.message))) };
+  return { play, el: h("div", { class: "dv" }, h("div", { class: "dv-bar" }, backBtn(), h("h1", {}, item.name)), box), enter: () => ask("cloudFiles", item).then(l => box.replaceChildren(...(l.length ? l.map(f => fileRow(f.name, [size(f.size)], () => play(f), DL && DL.cloudFile(item, f))) : [h("div", { class: "blank" }, "There is no video in here.")])), e => box.replaceChildren(h("p", { class: "dv-note bad" }, e.message))) };
 }
 
 /* ---------------- a title ---------------- */
@@ -237,9 +243,9 @@ function titlePage(m, at){
     if (!M) return; words.replaceChildren(facts(M), M.about ? h("p", { class: "dv-about" }, short(M.about)) : "", M.cast.length ? h("p", { class: "dv-cast" }, "With " + M.cast.slice(0, 3).join(", ")) : "");
     const kept = inList(M.id), list = [];
     if (M.videos.length) { const v = upNext(); if (v) { const e = entryOf(v.id), p = left(e); list.push(act("play", `${p ? "Resume" : "Play"} S${v.season} E${v.episode}`, p ? minsLeft(e) : "", () => (p ? resume(e) : playBest(M, v)), { class: "ta main" }), act(I.down, "Picture quality", "", () => open(episodePage(M, v)))); } }
-    else { const e = entryOf(M.play), p = left(e), r = src && src.now(); list.push(act("play", p ? `Resume at ${C.fmt(e.pos)}` : "Play", p ? minsLeft(e) : bestOf(r), () => (p ? resume(e) : src.first()), { class: "ta main" }), act(I.down, "Picture quality", versions(r), () => { shown1 = !shown1; src.el.hidden = !shown1; head(); if (shown1) src.el.scrollIntoView({ block: "center", behavior: "smooth" }); }, { "aria-expanded": String(shown1) })); }
+    else { const e = entryOf(M.play), p = left(e), r = src && src.now(); list.push(act("play", p ? `Resume at ${C.fmt(e.pos)}` : "Play", p ? minsLeft(e) : saved(M.play) ? "Saved on this PC" : bestOf(r), () => (p ? resume(e) : saved(M.play) ? playSaved(saved(M.play)) : src.first()), { class: "ta main" }), DL && DL.action(M, null), act(I.down, "Picture quality", versions(r), () => { shown1 = !shown1; src.el.hidden = !shown1; head(); if (shown1) src.el.scrollIntoView({ block: "center", behavior: "smooth" }); }, { "aria-expanded": String(shown1) })); }
     list.push(act(kept ? I.check : I.plus, kept ? "In my list" : "Add to my list", "", () => { toggleMine(M); head(); }, { "aria-pressed": String(kept) })); if (M.trailer) list.push(act("play", "Trailer", "Opens YouTube", () => C.openLink("https://www.youtube.com/watch?v=" + M.trailer)));
-    const f = acts.contains(document.activeElement) ? [...acts.children].indexOf(document.activeElement) : -1; acts.replaceChildren(...list); if (f >= 0 && acts.children[f]) acts.children[f].focus({ preventScroll: true });
+    const f = acts.contains(document.activeElement) ? [...acts.children].indexOf(document.activeElement) : -1; acts.replaceChildren(...list.filter(Boolean)); if (f >= 0 && acts.children[f]) acts.children[f].focus({ preventScroll: true });
   }
   // the episode in progress, else the one after the last one watched, else the first
   function upNext(){
@@ -250,11 +256,11 @@ function titlePage(m, at){
   function episodes(){
     const seasons = [...new Set(M.videos.map(v => v.season))].sort((a, b) => (a || 999) - (b || 999)); if (season == null) { const v = upNext(); season = v ? v.season : seasons[0]; }
     const list = M.videos.filter(v => v.season === season), out = list.filter(v => !(v.at > Date.now())), all = out.length && out.every(v => watched[v.id]);
-    box.replaceChildren(h("div", { class: "dv-bar" }, seasons.length > 1 ? h("select", { "aria-label": "Season", onchange: e => { season = +e.target.value; episodes(); } }, seasons.map(s => h("option", { value: s, selected: s === season }, s ? `Season ${s}` : "Specials"))) : h("h2", {}, "Episodes"), h("span", { class: "grow" }), out.length ? btn(all ? "Mark season as not watched" : "Mark season as watched", () => { out.forEach(v => setWatched(v.id, !all)); episodes(); head(); }, "sm ghost") : null),
+    box.replaceChildren(h("div", { class: "dv-bar" }, seasons.length > 1 ? h("select", { "aria-label": "Season", onchange: e => { season = +e.target.value; episodes(); } }, seasons.map(s => h("option", { value: s, selected: s === season }, s ? `Season ${s}` : "Specials"))) : h("h2", {}, "Episodes"), h("span", { class: "grow" }), out.length ? btn(all ? "Mark season as not watched" : "Mark season as watched", () => { out.forEach(v => setWatched(v.id, !all)); episodes(); head(); }, "sm ghost") : null, DL && out.length ? DL.season(M, out, season) : null),
       h("div", { class: "dv-eps" }, list.map(v => { const soon = v.at > Date.now(), p = left(entryOf(v.id)), seen = !!watched[v.id];
         return h("div", { class: `dv-ep${soon ? " soon" : ""}` }, h("button", { type: "button", class: "dv-hit", disabled: soon, onclick: () => open(episodePage(M, v)) }, h("span", { class: "dv-th" }, pic(v.thumb || M.background, String(v.episode), "wide"), p ? h("i", { class: "dv-part" }, h("b", { style: `width:${Math.round(p * 100)}%` })) : null),
           h("span", { class: "dv-et" }, h("b", {}, `${v.episode}. ${v.name || "Episode " + v.episode}`), h("span", {}, soon ? `Airs ${day(v.at)}` : [seen ? "Watched" : p ? minsLeft(entryOf(v.id)) : "", v.at && day(v.at)].filter(Boolean).join(", ")), v.about ? h("em", {}, v.about) : null)),
-          soon ? null : h("span", { class: "dv-ea" }, iconBtn(I.check, seen ? "Mark as not watched" : "Mark as watched", () => { setWatched(v.id, !seen); episodes(); head(); }, { "aria-pressed": String(seen) }), iconBtn("play", `Play episode ${v.episode} with the best source`, () => playBest(M, v)))); })));
+          soon ? null : h("span", { class: "dv-ea" }, iconBtn(I.check, seen ? "Mark as not watched" : "Mark as watched", () => { setWatched(v.id, !seen); episodes(); head(); }, { "aria-pressed": String(seen) }), iconBtn("play", `Play episode ${v.episode} with the best source`, () => playBest(M, v)), DL ? DL.episode(M, v) : null)); })));
   }
   async function more(){
     const g = M.genres[0], c = g && state && state.catalogs.find(c => c.type === M.type && c.browse && c.genres.includes(g)); if (!c) return;
@@ -268,13 +274,13 @@ function titlePage(m, at){
     if (M.videos.length) { episodes(); head(); if (at) { const v = M.videos.find(x => x.id === at); at = null; if (v) open(episodePage(M, v)); } }
     else { if (!state) try { await refreshState(ask("state")); } catch {} src = sources(M, null, head); shown1 = !src.has(); src.el.hidden = !shown1; box.replaceChildren(src.el); head(); } more();
   }
-  return Object.assign(page, { enter, again: () => { if (!M) return; head(); if (M.videos.length) episodes(); else if (src) src.back(); }, leave: () => src && src.end() });
+  return Object.assign(page, { enter, again: () => { if (!M) return; head(); if (M.videos.length) episodes(); else if (src) src.back(); }, head: () => { if (M) { head(); if (M.videos.length) DL.marks(box); } }, leave: () => src && src.end() });
 }
 function episodePage(M, v){
   const acts = h("div", { class: "dv-acts" }), src = sources(M, v, () => head()), art = M.background || v.thumb;
-  const head = () => { const e = entryOf(v.id), p = left(e); acts.replaceChildren(act("play", p ? `Resume at ${C.fmt(e.pos)}` : "Play", p ? minsLeft(e) : bestOf(src.now()), () => (p ? resume(e) : src.first()), { class: "ta main" })); };
+  const head = () => { const e = entryOf(v.id), p = left(e); acts.replaceChildren(act("play", p ? `Resume at ${C.fmt(e.pos)}` : "Play", p ? minsLeft(e) : saved(v.id) ? "Saved on this PC" : bestOf(src.now()), () => (p ? resume(e) : saved(v.id) ? playSaved(saved(v.id)) : src.first()), { class: "ta main" }), ...(DL ? [DL.action(M, v)] : [])); };
   const hero = heroOf([h("div", { class: "dv-title small" }, logo(M.logo, M.name)), h("div", { class: "dv-words" }, h("h1", {}, v.name || `Episode ${v.episode}`), h("p", { class: "dv-facts" }, h("span", {}, `Season ${v.season}, Episode ${v.episode}`), v.at ? h("span", {}, day(v.at)) : null), v.about ? h("p", { class: "dv-about" }, short(v.about)) : null), acts]); hero.set(art); head();
-  return { kind: "series", art, video: v.id, el: h("div", { class: "dv dv-tp" }, hero.el, h("div", { class: "dv-below" }, src.el)), again: () => { head(); src.back(); }, leave: src.end };
+  return { kind: "series", art, video: v.id, el: h("div", { class: "dv dv-tp" }, hero.el, h("div", { class: "dv-below" }, src.el)), again: () => { head(); src.back(); }, head, leave: src.end };
 }
 
 /* ---------------- playing ---------------- */
@@ -289,7 +295,13 @@ function start(t, s, others, at, tried = new Set()){
 // a row's own spare copies first, then the rows below it, then the ones above
 function order(rows, s){ const i = rows.findIndex(r => r.url === s.url), l = i < 0 ? rows : [rows[i], ...rows.slice(i + 1), ...rows.slice(0, i)]; return [...(s.spares || []), ...l.flatMap(r => [r, ...r.spares])]; }
 let looking = 0;
+// A saved file plays under the same name as the stream would, so the place it was left at and the next episode carry over.
+function playSaved(d, at){
+  looking++; playing = null; const t = d.title, n = t.next && !(t.next.at > Date.now()) ? t.next : null;
+  C.play({ id: t.type === "file" ? t.video : "title:" + t.video, path: d.path, name: nameOf(t), release: d.file, title: t }, at, n && { name: nameOf({ ...t, season: n.season, episode: n.episode, label: n.name }), open: () => playNext(t), warm: () => {} });
+}
 async function findAndPlay(t, was, at){
+  if (saved(t.video)) return playSaved(saved(t.video), at);
   const me = ++looking; C.toast(`Finding ${t.season != null ? `S${t.season} E${t.episode}` : "a source"}…`);
   try {
     if (!state) await refreshState(ask("state")); if (!state.addons.some(a => a.on && a.streams)) { C.show(); C.toast("Add an add-on that finds sources first.", true); return; }
@@ -300,11 +312,11 @@ async function findAndPlay(t, was, at){
 }
 const playBest = (M, v) => { const e = C.entries().filter(x => x.title.id === M.id && x.title.was).sort((a, b) => b.updated - a.updated)[0]; return findAndPlay(titleOf(M, v), e && e.title.was); };
 async function playNext(t){
-  if (!t.next) return; let M; try { M = await ask("meta", t.type, t.id); } catch (e) { C.toast(e.message, true); return; }
+  if (!t.next) return; if (saved(t.next.id)) return playSaved(saved(t.next.id)); let M; try { M = await ask("meta", t.type, t.id); } catch (e) { C.toast(e.message, true); return; }
   const v = M.videos.find(x => x.id === t.next.id); if (v) findAndPlay(titleOf(M, v), t.was);
 }
 function resume(e, at){
-  const t = e.title;
+  const t = e.title; if (saved(t.video)) return playSaved(saved(t.video), at);
   if (t.type === "file") { ask("cloudOpen", t.item, t.ref).then(url => C.play({ id: e.id, url, name: e.name, release: t.name, title: t }, at), x => C.toast(x.message, true)); return; }
   findAndPlay(t, t.was, at);
 }
@@ -387,6 +399,7 @@ function setupPage(){
 
 /* ---------------- start ---------------- */
 let first = null, opened = false;
+if (DL) DL.watch(() => { const p = top(); if (p && p.head && p.el.isConnected) p.head(); });
 async function reload(all){ await refreshState(ask("state")); if (all || state.stale) await refreshState(ask("refresh", !!all)); if (first) first.render(); }
 async function shown(){
   if (opened) { if (top()) { C.mark(top().kind || mode); tint(top().art || ""); if (top().again) top().again(); } return; } opened = true; first = home(); stack = [first]; draw(); first.el.lastChild.replaceChildren(loading("Loading…")); libTabs(C.libSeg, "library");
@@ -403,7 +416,7 @@ C.attach({
   yours: () => continueItems("", () => {}).filter(x => x.m).map(x => ({ id: x.m.id, key: x.key, name: x.name, note: [x.m.type === "movie" ? "" : x.line, x.sub].filter(Boolean).join(", "), part: x.part })),
   openYours: key => { const x = continueItems("", () => {}).find(y => y.key === key); if (x) x.go(); },
   home: drawHome, browse,
-  shown, resume, another, lighter, finished: e => { if (e.title.id) setWatched(e.title.video, true); },
+  shown, resume, another, lighter, playSaved: id => { const d = DL && DL.byId(id); if (d) playSaved(d); }, finished: e => { if (e.title.id) setWatched(e.title.video, true); },
   search: async t => { while (stack.length > 1) { const p = stack.pop(); if (p.leave) p.leave(); } if (first) draw(); if (!state) await refreshState(ask("state")); if (first) first.find(t); },
   sources: t => { if (!t.id) return; const p = top(); if (p && p.video === t.video) return; while (stack.length > 1) stack.pop(); goTitle({ id: t.id, type: t.type, name: t.name, poster: t.poster }, t.season != null ? t.video : null); }
 });

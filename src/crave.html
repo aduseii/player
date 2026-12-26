@@ -2677,15 +2677,23 @@ if (N && N.discover) {
   window.CraveTitles = { closeSearch: () => closeSearch(),
     attach: h => { titleHooks = h; renderHome(true); }, toast, store, esc, fmt, ask: N.discover, onPart: N.onDiscoverPart, openLink: N.openExternal,
     entries: () => library.filter(e => e.title), changed: saveLib, show: () => switchView("discover"), clearSearch: () => { urlInput.value = ""; },
-    mark: kind => markTab(kind === "mine" || kind === "files" ? "library" : "discover", kind), library: () => library, thumb: e => { const u = thumbOf(e.id); if (!u) fillThumb(e); return u; }, playEntry, label: e => showName(e.name),
+    mark: kind => markTab(["mine", "files", "downloads"].includes(kind) ? "library" : "discover", kind), library: () => library, thumb: e => { const u = thumbOf(e.id); if (!u) fillThumb(e); return u; }, playEntry, label: e => showName(e.name),
     showLibrary: () => switchView("library"), goHome, libSeg: $("#libSeg"),
     // src as for play(), with title; next: { name, open, warm } puts the following episode first in Up next
-    play: (src, at, next) => {
-      const u = src.url.split(/[?#]/)[0], kind = /\.m3u8$/i.test(u) ? "hls" : /\.mpd$/i.test(u) ? "dash" : "direct";
+    play: async (src, at, next) => {
+      if (src.path) { const f = await N.statPath(src.path); if (!f) { toast("That file has moved or been deleted.", true); return; } src = { ...src, url: undefined, file: new PathFile(f) }; }
+      const u = (src.url || "").split(/[?#]/)[0], kind = src.file ? "file" : /\.m3u8$/i.test(u) ? "hls" : /\.mpd$/i.test(u) ? "dash" : "direct";
       queue = queue.filter(q => !q.open); if (next) queue.unshift({ kind: "title", ...next });
       switchView("board"); play({ ...src, kind, nameFromUser: true }, at != null ? { at } : {});
     }
   };
+  // A film that finished downloading gets its English subtitles now, while there is a connection
+  if (N.onDownloaded) N.onDownloaded(async d => {
+    const t = d.title, name = t.season != null ? `${t.name} S${t.season} E${t.episode}` : t.name; notify({ title: "Downloaded", sub: name, action: { label: "Play", fn: () => titleHooks && titleHooks.playSaved(d.id) }, ms: 6000 });
+    if (!S.autoSubs || !S.saveSubs) return;
+    try { const c = await N.subsCredsGet(); if (!c.subdl && !c.osKey) return; const p = await N.probe(d.path); if (p && p.subs.some(s => isEnglish(s.lang, s.title) && !s.forced)) return;
+      await N.subsAutoEn({ input: d.path, fileName: d.file, guess: { title: t.name, year: String(t.year || "").slice(0, 4), season: t.season ?? "", episode: t.episode ?? "" }, saveNextTo: d.path }); } catch {}
+  });
   $("#discoverTab").hidden = $("#moviesTab").hidden = false;
   $("#errOther").onclick = () => { $("#errbox").hidden = true; if (cur && cur.title) titleHooks.another(cur.title); };
   $("#sourcesBtn").onclick = () => { if (cur && cur.title) { switchView("discover"); titleHooks.sources(cur.title); } };
@@ -5187,17 +5195,18 @@ if (N) {
   row.style.display = "block";
   row.innerHTML = `<div class="d"><strong>Save locations</strong><span>Screenshots save here when "Save shots to a folder as you take them" is on, or when you download them from Shots.</span></div>
     <div class="folders">
+      <div class="folder"><div class="fl"><span class="fk">Downloads</span><span class="fp" id="filmsPath"></span></div><button class="btn sm" data-fc="films">Change…</button><button class="btn sm ghost" data-fo="films">Open</button><button class="btn sm ghost" data-fr="films" hidden>Use default</button></div>
       <div class="folder"><div class="fl"><span class="fk">Screenshots</span><span class="fp" id="shotsPath"></span></div><button class="btn sm" data-fc="shots">Change…</button><button class="btn sm ghost" data-fo="shots">Open</button><button class="btn sm ghost" data-fr="shots" hidden>Use default</button></div>
       <div class="folder"><div class="fl"><span class="fk">Clips</span><span class="fp" id="clipsPath"></span></div><button class="btn sm" data-fc="clips">Change…</button><button class="btn sm ghost" data-fo="clips">Open</button><button class="btn sm ghost" data-fr="clips" hidden>Use default</button></div>
     </div>`;
   const showFolders = async () => {
     const f = await N.foldersGet();
-    $("#shotsPath").textContent = f.shots; $("#clipsPath").textContent = f.clips;
+    $("#filmsPath").textContent = f.films; row.querySelector('[data-fr="films"]').hidden = f.filmsDefault; $("#shotsPath").textContent = f.shots; $("#clipsPath").textContent = f.clips;
     row.querySelector('[data-fr="shots"]').hidden = f.shotsDefault; row.querySelector('[data-fr="clips"]').hidden = f.clipsDefault;
     const sub = document.querySelector("#clipsHead p"); if (sub) sub.textContent = "Parts of videos you've saved, kept in " + f.clips + ".";
   };
   document.querySelector(".settings").insertBefore(row, document.querySelector(".settings > .note"));
-  row.querySelectorAll("[data-fc]").forEach(b => b.onclick = async () => { const r = await N.folderChoose(b.dataset.fc); if (r) { toast((b.dataset.fc === "clips" ? "Clips" : "Screenshots") + " will save to " + r); showFolders(); } });
+  row.querySelectorAll("[data-fc]").forEach(b => b.onclick = async () => { const r = await N.folderChoose(b.dataset.fc); if (r) { toast(({ clips: "Clips", films: "Downloads" }[b.dataset.fc] || "Screenshots") + " will save to " + r); showFolders(); } });
   row.querySelectorAll("[data-fo]").forEach(b => b.onclick = () => N.folderOpen(b.dataset.fo));
   row.querySelectorAll("[data-fr]").forEach(b => b.onclick = async () => { await N.folderReset(b.dataset.fr); showFolders(); toast("Back to the default folder"); });
   showFolders();

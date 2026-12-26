@@ -46,6 +46,7 @@
       "livetv.js",
       "addons.js",
       "streams.js",
+      "downloads.js",
       "tvshots.js",
       "preload.js",
       "app/**/*",

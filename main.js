@@ -206,16 +206,17 @@ ipcMain.handle("open-shots-folder", () => { const dir = folderFor("shots"); fs.m
 /* ---------- where screenshots and clips are saved (changeable in Settings) ---------- */
 const prefsFile = () => path.join(app.getPath("userData"), "folders.json");
 function readFolders(){ try { return JSON.parse(fs.readFileSync(prefsFile(), "utf8")); } catch { return {}; } }
-const defaultFolder = kind => kind === "clips" ? path.join(app.getPath("videos"), "Crave Clips") : path.join(app.getPath("pictures"), "Crave");
+const FOLDER_OF = { clips: "clips", shots: "screenshots", films: "downloads" };
+const defaultFolder = kind => kind === "clips" ? path.join(app.getPath("videos"), "Crave Clips") : kind === "films" ? path.join(app.getPath("videos"), "Crave Downloads") : path.join(app.getPath("pictures"), "Crave");
 function folderFor(kind){
   const f = readFolders()[kind];
   if (f) { try { fs.mkdirSync(f, { recursive: true }); fs.accessSync(f, fs.constants.W_OK); return f; } catch {} }  // gone or read-only → default
   return defaultFolder(kind);
 }
-ipcMain.handle("folders-get", () => ({ shots: folderFor("shots"), clips: folderFor("clips"), shotsDefault: !readFolders().shots, clipsDefault: !readFolders().clips }));
+ipcMain.handle("folders-get", () => ({ films: readFolders().films || defaultFolder("films"), filmsDefault: !readFolders().films, shots: folderFor("shots"), clips: folderFor("clips"), shotsDefault: !readFolders().shots, clipsDefault: !readFolders().clips }));
 ipcMain.handle("folder-choose", async (_e, kind) => {
   const { dialog } = require("electron");
-  const r = await dialog.showOpenDialog(win, { title: kind === "clips" ? "Choose where clips are saved" : "Choose where screenshots are saved", defaultPath: folderFor(kind), properties: ["openDirectory", "createDirectory", "promptToCreate"] });
+  const r = await dialog.showOpenDialog(win, { title: `Choose where ${FOLDER_OF[kind] || "files"} are saved`, defaultPath: folderFor(kind), properties: ["openDirectory", "createDirectory", "promptToCreate"] });
   if (r.canceled || !r.filePaths[0]) return null;
   const f = readFolders(); f[kind] = r.filePaths[0];
   fs.mkdirSync(path.dirname(prefsFile()), { recursive: true }); fs.writeFileSync(prefsFile(), JSON.stringify(f));
@@ -420,8 +421,9 @@ let scache = null;
 const streamCache = () => scache || (scache = require("./streamcache").create({ ua: NET_UA }));
 // Some add-on links only answer with certain headers (a referrer, for example); names and values are checked before use.
 const cleanHeaders = h => Object.fromEntries(Object.entries(h && typeof h === "object" ? h : {}).filter(([k, x]) => /^[\w-]{1,60}$/.test(k) && !/^(host|range|content-length|connection)$/i.test(k) && typeof x === "string" && /^[\t\x20-\x7e]{0,2000}$/.test(x)));
-ipcMain.handle("stream-open", async (_e, url, headers) => { try { const c = streamCache(); c.closeAll(); return await c.open(url, cleanHeaders(headers)); } catch (e) { return { error: e.message }; } });
-ipcMain.handle("stream-close-all", () => { if (scache) scache.closeAll(); });
+let filmId = null;   // the link that is playing, which downloads give way to
+ipcMain.handle("stream-open", async (_e, url, headers) => { try { const c = streamCache(); c.closeAll(); filmId = "opening"; const r = await c.open(url, cleanHeaders(headers)); filmId = r.id; return r; } catch (e) { filmId = null; return { error: e.message }; } });
+ipcMain.handle("stream-close-all", () => { filmId = null; if (scache) scache.closeAll(); });
 ipcMain.handle("stream-stats", (_e, id) => scache ? scache.stats(id) : null);
 const netIn = input => /^https?:/i.test(String(input || "")) ? ["-user_agent", NET_UA, "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_on_network_error", "1", "-reconnect_on_http_error", "5xx", "-reconnect_delay_max", "8", "-rw_timeout", "30000000"] : [];
 /* ---------- thumbnails on the timeline ---------- */
@@ -636,6 +638,39 @@ const titles = () => addonsMod || (addonsMod = require("./addons").create({
   onPart: p => { if (win && !win.isDestroyed()) win.webContents.send("discover-part", p); }
 }));
 ipcMain.handle("discover", (_e, name, ...args) => titles().handle(String(name), ...args));
+
+/* ---------- downloads (downloads.js does the work; the screens are src/downloads.js) ---------- */
+let dlMod = null, dlHold = false, dlAwake = null;
+// A film that is playing from a link comes first: downloads stop until it has read well ahead, then use one connection. Live TV: one connection, slowly.
+function dlPace(){
+  if (filmId === "opening") return "hold";
+  const s = filmId && scache ? scache.stats(filmId) : null;
+  if (s) { if (s.full) dlHold = false; else if (s.ahead < 64 * 1048576) dlHold = true; return dlHold ? "hold" : "slow"; }
+  dlHold = false; return liveMod && liveMod.state().hub ? "slow" : "";
+}
+// The same file again, or the version nearest to the one that was picked
+async function dlRelink({ title, cloud, want, strict }){
+  if (cloud) { const r = await titles().handle("cloudOpen", cloud.item, cloud.ref); return r.error ? { why: r.error } : { url: r.ok }; }
+  const r = await titles().handle("streams", title.type, title.video, 0, true); if (r.error) return { why: r.error, later: 60000 };
+  const s = require("./downloads").pick(r.ok.rows, want, strict);
+  if (!s) return r.ok.failed.length ? { why: `${r.ok.failed.map(f => f.name).join(", ")} did not answer. Crave tries again by itself.`, later: 60000 } : strict ? null : { why: "No version of this one was found." };
+  return { url: s.url, headers: cleanHeaders(s.headers), row: { res: s.res, size: s.size, file: s.file, words: [...s.hdr, ...s.audio.slice(0, 2), s.source].filter(Boolean).join(", ") } };
+}
+const downloads = () => dlMod || (dlMod = require("./downloads").create({
+  file: path.join(app.getPath("userData"), "downloads.dat"), pictures: path.join(app.getPath("userData"), "download-pictures"), agent: NET_UA, relink: dlRelink, pace: dlPace, trash: async p => { try { await shell.trashItem(p); } catch { await fs.promises.rm(p); } },
+  seal: s => safeStorage.isEncryptionAvailable() ? Buffer.concat([Buffer.from("E"), safeStorage.encryptString(s)]) : Buffer.from("P" + s), unseal: b => b[0] === 69 ? safeStorage.decryptString(b.subarray(1)) : b.subarray(1).toString("utf8"),
+  onChange: l => { if (win && !win.isDestroyed()) win.webContents.send("downloads", l); }, onDone: d => { if (win && !win.isDestroyed()) win.webContents.send("download-done", d); },
+  awake: on => { const { powerSaveBlocker: p } = require("electron"); if (on && dlAwake == null) dlAwake = p.start("prevent-app-suspension"); else if (!on && dlAwake != null) { p.stop(dlAwake); dlAwake = null; } }
+}));
+const dlApi = {
+  list: () => downloads().list(), pause: id => downloads().pause(id), resume: id => downloads().resume(id), first: id => downloads().first(id), remove: (id, del) => downloads().remove(id, !!del),
+  add: (items, folder) => downloads().add(items.map(x => (x.row ? { ...x, row: { url: x.row.url, headers: cleanHeaders(x.row.headers) } } : x)), folder),
+  // the folder in use and how much room is left on its drive, looking at the nearest folder that exists
+  room: async () => { const folder = readFolders().films || defaultFolder("films"); let p = folder; while (!fs.existsSync(p) && path.dirname(p) !== p) p = path.dirname(p); try { const s = await fs.promises.statfs(p); return { folder, free: s.bavail * s.bsize }; } catch { return { folder, free: null }; } },
+  show: id => { const p = downloads().path(id); if (p && fs.existsSync(p)) shell.showItemInFolder(p); }
+};
+ipcMain.handle("downloads", async (_e, name, ...args) => { if (!Object.hasOwn(dlApi, name)) return { error: "Unknown request." }; try { return { ok: await dlApi[name](...args) }; } catch (e) { return { error: e.say || "Something went wrong. Try again." }; } });
+app.whenReady().then(() => setTimeout(() => downloads().start(), 5000));   // carry on with what was not finished
 
 /* ---------- live TV (livetv.js does the work; the screens are app/live/) ---------- */
 let liveMod = null;
@@ -1164,6 +1199,7 @@ app.whenReady().then(initUpdater);
 app.on("window-all-closed", () => app.quit());
 app.on("will-quit", () => {
   try { if (previews) previews.stop(); } catch {}
+  try { if (dlMod) dlMod.close(); } catch {}
   try { if (scache) scache.shutdown(); } catch {}
   try { if (liveMod) liveMod.stop(); } catch {}
   try { if (tvShots) tvShots.stop(); } catch {}

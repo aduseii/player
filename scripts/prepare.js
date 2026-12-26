@@ -50,9 +50,9 @@ swap('"https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/esm/"', 'location.origin + 
 swap('"https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm/"', 'location.origin + "/vendor/core/"');
 if (/https:\/\/(cdn\.jsdelivr|unpkg|fonts\.googleapis)/.test(html)) throw new Error("prepare: a CDN reference is left in the page");
 // Movies and shows: only the desktop app has the add-on engine, so the web page does without these.
-swap("</head>", '<link rel="stylesheet" href="look.css">\n<link rel="stylesheet" href="discover.css">\n</head>');
-html = html.replace(/<\/body>(?![\s\S]*<\/body>)/, '<script src="filmstrip.js"></script>\n<script src="skim.js"></script>\n<script src="discover.js"></script>\n</body>');
-for (const f of ["filmstrip.js", "skim.js", "discover.js", "discover.css", "look.css"]) fs.copyFileSync(path.join(root, "src", f), path.join(out, f));
+swap("</head>", '<link rel="stylesheet" href="look.css">\n<link rel="stylesheet" href="discover.css">\n<link rel="stylesheet" href="downloads.css">\n</head>');
+html = html.replace(/<\/body>(?![\s\S]*<\/body>)/, '<script src="filmstrip.js"></script>\n<script src="skim.js"></script>\n<script src="downloads.js"></script>\n<script src="discover.js"></script>\n</body>');
+for (const f of ["filmstrip.js", "skim.js", "downloads.js", "discover.js", "discover.css", "downloads.css", "look.css"]) fs.copyFileSync(path.join(root, "src", f), path.join(out, f));
 fs.writeFileSync(path.join(out, "index.html"), html);
 fs.cpSync(path.join(root, "live"), path.join(out, "live"), { recursive: true });   // the Live TV screens
 

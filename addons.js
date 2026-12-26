@@ -140,8 +140,8 @@ function create({ file, seal, unseal, onPart = () => {}, agent = "Crave" }){
     const row = s => ({ url: s.url, headers: s.headers, name: s.name, about: s.about, file: s.file, from: s.from, res: s.res, source: s.source, hdr: s.hdr, codec: s.codec, audio: s.audio, langs: s.langs, multi: s.multi, size: s.size, seeds: s.seeds, cached: s.cached, service: s.service, group: s.group, binge: s.binge });
     return { rows: c.rows.map(s => ({ ...row(s), spares: s.spares.map(row) })), found: c.found, hidden: c.hidden, unusable: job.unusable, notes: job.notes, waiting: [...job.waiting], failed: job.failed, sources: job.sources };
   }
-  async function streams(type, id, token){
-    const from = active().filter(a => gives(a, "stream", type, id)), job = last = { type, raw: [], notes: [], unusable: 0, waiting: new Set(from.map(a => a.m.name)), failed: [], sources: from.length };
+  async function streams(type, id, token, aside){   // aside: a download is asking, which must not disturb the list on the screen
+    const from = active().filter(a => gives(a, "stream", type, id)), job = { type, raw: [], notes: [], unusable: 0, waiting: new Set(from.map(a => a.m.name)), failed: [], sources: from.length }; if (!aside) last = job;
     await Promise.all(from.map(async (a, n) => {
       try {
         const r = await once(`${a.base}/stream/${enc(type)}/${enc(id)}.json`, 60000, 5 * 60000);

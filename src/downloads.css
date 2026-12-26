@@ -1,0 +1,75 @@
+/* Downloads: the window that asks which version and where to, the list, and the button at the top. Uses src/look.css and src/discover.css. */
+dialog.dls{width:min(620px,calc(100vw - 32px));max-height:min(860px,calc(100dvh - 48px));display:flex;flex-direction:column;gap:16px;overflow:hidden}
+dialog.dls.small{width:min(480px,calc(100vw - 32px))}
+.dls h3,.dls p{margin:0;overflow-wrap:anywhere}
+.dls-sub{color:var(--muted);font-size:16px;margin-top:-8px!important;white-space:pre-wrap}
+.dls-list{display:flex;flex-direction:column;align-items:stretch;overflow-y:auto;min-height:0;margin:0 -12px}
+.dls-list>.linkbtn{align-self:flex-start;margin:8px 12px 0;flex:none}
+.dls-list>.dv-wait,.dls-list>.dv-note{padding:12px}
+.dls-v{display:flex;align-items:center;gap:16px;min-height:52px;flex:none;padding:8px 12px;border:0;border-radius:var(--r);background:none;color:var(--fg);font:500 16px/1.4 var(--f-ui);text-align:left;cursor:pointer}
+.dls-v:hover{background:var(--panel-2)}
+.dls-v:focus-visible{outline-offset:-3px}
+.dls-v>i{flex:none;width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--faint)}
+.dls-v[aria-checked="true"]>i{box-shadow:inset 0 0 0 6px var(--fg)}
+.dls-v>b{flex:0 0 60px;font:700 18px var(--f-ui)}
+.dls-v>span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dls-v>em{font-style:normal;font-variant-numeric:tabular-nums;color:var(--muted)}
+.dls-where{display:flex;align-items:center;gap:16px;padding:16px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.dls-where>svg.i{flex:none}
+.dls-where>div{flex:1;min-width:0;display:flex;flex-direction:column}
+.dls-where small{font-size:14px;color:var(--muted)}
+.dls-where b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dls-foot{display:flex;justify-content:flex-end;gap:12px}
+.btn:disabled{opacity:.45;cursor:default}
+
+.dl{display:flex;flex-direction:column;gap:32px}
+.dl-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px 20px;font-size:16px;min-height:36px}
+.dl-use{font-weight:600}
+.dl-where{color:var(--muted);max-width:48ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dl-sec{display:flex;flex-direction:column;gap:12px;max-width:1080px}
+.dl-row{display:flex;align-items:center;gap:16px;border-top:1px solid var(--line);padding:16px 0}
+.dl-hit{flex:1;min-width:0;display:flex;align-items:center;gap:20px;padding:0;border:0;background:none;color:var(--fg);font:inherit;text-align:left;cursor:pointer;border-radius:var(--r)}
+.dl-hit>.dv-pic{flex:0 0 176px}
+.dl-hit:hover>.dv-pic{box-shadow:0 0 0 3px var(--fg)}
+.dl-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.dl-t>b{font:700 18px/1.4 var(--f-ui)}
+.dl-t>span{white-space:pre-wrap;font-size:16px}
+.dl-t>.dl-s{font-size:15px;color:var(--muted);font-variant-numeric:tabular-nums}
+.dl-row.failed .dl-s,.dl-row.missing .dl-s{color:var(--bad)}
+.dl-bar{display:block;height:5px;margin-top:10px;max-width:560px;background:rgba(255,255,255,.2)}
+html[data-theme="light"] .dl-bar{background:rgba(127,127,127,.35)}
+.dl-bar b{display:block;height:100%;background:var(--skim);transition:width .5s linear}
+.dl-row:is(.paused,.waiting,.failed) .dl-bar b{background:var(--faint)}
+.dl-b{display:flex;gap:4px;flex:none}
+.dl-b .iconbtn{width:44px;height:44px;display:grid;place-items:center}
+.top-r .dl-chip{gap:8px;font-variant-numeric:tabular-nums}
+.dl-chip[hidden]{display:none}
+.dl-chip svg.i{width:20px;height:20px;color:var(--skim)}
+.dv-filex{display:flex;align-items:center;gap:8px}
+.dv-filex>.dv-file{flex:1}
+
+/* posters that fill with colour */
+.dl-fill{position:relative;overflow:hidden;border-radius:var(--rr)}
+.dl-dark{position:absolute;left:0;right:0;top:0;backdrop-filter:grayscale(1) brightness(.38);border-bottom:3px solid var(--skim);transition:height .5s linear}
+.dl-pct{position:absolute;inset:0;display:grid;place-items:center;font:700 34px var(--f-ui);font-variant-numeric:tabular-nums;color:#fff;text-shadow:0 1px 10px rgba(0,0,0,.8)}
+.dl-tile{position:relative;min-width:0}
+.dl-tile .dv-hit:hover .dv-pic{box-shadow:none}
+.dl-tile .dv-hit:hover .dl-fill{box-shadow:0 0 0 3px var(--fg)}
+.dl-tile .dl-b{position:absolute;top:8px;right:8px;opacity:0}
+.dl-tile:hover .dl-b,.dl-tile:focus-within .dl-b{opacity:1}
+.dl-tile .dl-b .iconbtn{background:rgba(0,0,0,.8);color:#fff;width:36px;height:36px}
+
+/* a panel at the side, over any page */
+.dl-side{position:fixed;z-index:20;right:0;top:var(--head);bottom:0;width:min(440px,100vw);padding:0 24px 24px;background:var(--pop);color:var(--fg);box-shadow:-16px 0 48px rgba(0,0,0,.45);display:flex;flex-direction:column;border-radius:var(--rr) 0 0 0}
+.dl-sh{display:flex;align-items:center;gap:4px;padding:20px 0 12px}
+.dl-sh h2{flex:1;margin:0;font:700 22px/1.25 var(--f-ui)}
+.dl-side .dl-list{overflow-y:auto;min-height:0}
+.dl-side .dl-hit{gap:14px}
+.dl-side .dl-hit>.dv-pic{flex-basis:112px}
+.dl-side .dl-t>b{font-size:16px}
+.dl-side .dl-t>span,.dl-side .dl-t>.dl-s{font-size:14px}
+.dl-side .dl-row{gap:8px}
+.dl-side .dl-b{flex-direction:column;gap:0}
+.dl-side .dl-b .iconbtn{width:36px;height:36px}
+@media (max-width:760px){.dl-hit>.dv-pic{flex-basis:112px}.dl-row{align-items:flex-start}.dl-b{flex-direction:column}}
+@media (prefers-reduced-motion:reduce){.dl-bar b,.dl-dark{transition:none}}
