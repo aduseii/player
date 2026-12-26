@@ -1395,6 +1395,8 @@ html[data-look="tv"] .tab[aria-selected="true"] .count{color:color-mix(in srgb,v
         <label class="switch"><input type="checkbox" id="setStreamCache"><i></i></label></div>
       <div class="set" id="skipThumbsRow" hidden><div class="d"><strong>Thumbnails when skipping</strong><span>Shows pictures of where you're going. On links they are only fetched while the film has plenty read ahead, about 1% extra data.</span></div>
         <label class="switch"><input type="checkbox" id="setSkipThumbs"><i></i></label></div>
+      <div class="set" id="skipIntroRow" hidden><div class="d"><strong>Skip intro button</strong><span>Shows a button during the opening titles of TV episodes, when their times are known.</span></div>
+        <label class="switch"><input type="checkbox" id="setSkipIntro"><i></i></label></div>
       <div class="set" id="autoLighterRow" hidden><div class="d"><strong>Switch when a source is too slow</strong><span>For movies and shows. If a source can't keep up, Crave carries on from the same spot with one that can.</span></div>
         <label class="switch"><input type="checkbox" id="setAutoLighter"><i></i></label></div>
       <div class="set" id="gpuRow" hidden><div class="d"><strong>Graphics card</strong><span id="gpuText">Checking…</span></div></div>
@@ -1439,6 +1441,7 @@ html[data-look="tv"] .tab[aria-selected="true"] .count{color:color-mix(in srgb,v
   <h3>Keyboard shortcuts</h3>
   <div class="keys">
     <kbd>Space</kbd><span>Play / pause</span>
+    <kbd>I</kbd><span>Skip the intro, while its button shows</span>
     <kbd>J</kbd><span>Back one skip interval</span>
     <kbd>L</kbd><span>Forward one skip interval</span>
     <kbd>← →</kbd><span>Back / forward 5 seconds</span>
@@ -1513,7 +1516,7 @@ const store = {
   get(k, d){ try { const x = localStorage.getItem("crave:" + k); return x == null ? d : JSON.parse(x); } catch { return d; } },
   set(k, val){ try { localStorage.setItem("crave:" + k, JSON.stringify(val)); } catch {} }
 };
-const DEF = { wm:{ pos:"tl", size:12, opacity:100, margin:3, preview:true, last:null }, audio:{ decoder:"auto", surround:false, night:false, dialogue:false }, theme:"dark", ctrlLayout:"below", streamCache:true, skipThumbs:true, autoLighter:true, ambient:true, subPos:7, oneLiner:false, shotsMode:false, sidecarSubs:true, saveSubs:true, subLang:"en", shotSubs:true, subStyle:{ color:"#ffffff", edge:"shadow", bg:"none", bgColor:"#000000", bgOpacity:60 }, hdr:"off", subSize:"medium", autoSubs:true, skip:10, speed:1, fmt:"image/png", autoDl:false, resume:true, autoNext:true, stats:true, volume:1, muted:false };
+const DEF = { wm:{ pos:"tl", size:12, opacity:100, margin:3, preview:true, last:null }, audio:{ decoder:"auto", surround:false, night:false, dialogue:false }, theme:"dark", ctrlLayout:"below", streamCache:true, skipThumbs:true, skipIntro:true, autoLighter:true, ambient:true, subPos:7, oneLiner:false, shotsMode:false, sidecarSubs:true, saveSubs:true, subLang:"en", shotSubs:true, subStyle:{ color:"#ffffff", edge:"shadow", bg:"none", bgColor:"#000000", bgOpacity:60 }, hdr:"off", subSize:"medium", autoSubs:true, skip:10, speed:1, fmt:"image/png", autoDl:false, resume:true, autoNext:true, stats:true, volume:1, muted:false };
 const S = Object.assign({}, DEF, store.get("settings", {}));
 const saveSettings = () => store.set("settings", S);
 // Appearance: light, dark, or follow Windows. Set before anything draws so there is no flash.
@@ -2726,7 +2729,7 @@ function bindSettings(){
   const sel = (id, key, num) => { const el = $(id); el.value = String(S[key]); el.onchange = () => { S[key] = num ? +el.value : el.value; saveSettings(); renderSkipLabels(); }; };
   const sw = (id, key, after) => { const el = $(id); el.checked = !!S[key]; el.onchange = () => { S[key] = el.checked; saveSettings(); after && after(); }; };
   sel("#setSkip", "skip", true); sel("#setSpeed", "speed", true); sel("#setFmt", "fmt");
-  sw("#setAutoDl", "autoDl"); sw("#setShotSubs", "shotSubs"); sw("#setOneLiner", "oneLiner", () => { renderCues(); renderMenuIfOpen(); }); sw("#setShotsMode", "shotsMode", () => { renderShotsMode(); renderMenuIfOpen(); }); sw("#setAmbient", "ambient", () => ambient()); sw("#setStreamCache", "streamCache"); sw("#setAutoLighter", "autoLighter"); sw("#setSkipThumbs", "skipThumbs"); $("#skipThumbsRow").hidden = !(N && N.previewWant); $("#autoLighterRow").hidden = !(N && N.discover); $("#streamCacheRow").hidden = !(N && N.streamOpen); sw("#setSidecar", "sidecarSubs"); sw("#setSaveSubs", "saveSubs"); sw("#setResume", "resume"); sw("#setAutoSubs", "autoSubs"); sw("#setAutoNext", "autoNext"); sw("#setStats", "stats", () => { if (cur && cur.torrent) renderStats(); });
+  sw("#setAutoDl", "autoDl"); sw("#setShotSubs", "shotSubs"); sw("#setOneLiner", "oneLiner", () => { renderCues(); renderMenuIfOpen(); }); sw("#setShotsMode", "shotsMode", () => { renderShotsMode(); renderMenuIfOpen(); }); sw("#setAmbient", "ambient", () => ambient()); sw("#setStreamCache", "streamCache"); sw("#setAutoLighter", "autoLighter"); sw("#setSkipThumbs", "skipThumbs"); sw("#setSkipIntro", "skipIntro"); $("#skipIntroRow").hidden = !(N && N.discover); $("#skipThumbsRow").hidden = !(N && N.previewWant); $("#autoLighterRow").hidden = !(N && N.discover); $("#streamCacheRow").hidden = !(N && N.streamOpen); sw("#setSidecar", "sidecarSubs"); sw("#setSaveSubs", "saveSubs"); sw("#setResume", "resume"); sw("#setAutoSubs", "autoSubs"); sw("#setAutoNext", "autoNext"); sw("#setStats", "stats", () => { if (cur && cur.torrent) renderStats(); });
 }
 
 /* ---------------- input: link bar, files, drop, paste ---------------- */
@@ -2831,7 +2834,7 @@ document.addEventListener("keydown", e => {
     case "b": addMark(); break;
     case "x": clip.on ? exitClip() : enterClip(); break;
     case "q": toggleDrawer(); break;
-    case "i": if (clip.on) { setClipEdge("a", v.currentTime); osd("Clip start " + fmt(clip.a)); } else hit = false; break;
+    case "i": if (clip.on) { setClipEdge("a", v.currentTime); osd("Clip start " + fmt(clip.a)); } else hit = !!(window.CraveIntro && window.CraveIntro.skip()); break;
     case "o": if (clip.on) { setClipEdge("b", v.currentTime); osd("Clip end " + fmt(clip.b)); } else hit = false; break;
     case "r": cycleHdr(); break;
     case "-": nudgeDelay(-50); break;
@@ -4321,7 +4324,7 @@ async function inspectNative(){
   cur.probing = false;
   if (!R) { renderMenuIfOpen(); if (S.autoSubs && activeSub < 0) ensureEnglishSubs(me); return; }
   const P = {
-    container: "native", duration: R.duration || 0,
+    container: "native", duration: R.duration || 0, chapters: R.chapters || [],
     video: R.video.map(t => ({ fps: t.fps || 0, codec: t.codec, cname: FF_V(t.codec), supported: ffVideoOK(t.codec), hdr: t.hdr || "", dvProfile: t.dvProfile || 0, w: t.w, h: t.h, tenbit: t.tenbit })),
     audio: R.audio.map(t => ({ codec: t.codec, cname: FF_A[t.codec] || t.codec.toUpperCase(), supported: SAFE_A.has(t.codec), lang: t.lang, name: t.title, def: t.def, channels: 0, layout: t.layout })),
     subs: []

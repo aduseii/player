@@ -378,7 +378,7 @@ ipcMain.handle("torrent-stats", () => {
 
 /* ---------- reading a source's tracks (works for files, links and torrents) ---------- */
 function parseProbe(text){
-  const res = { duration: 0, video: [], audio: [], subs: [] };
+  const res = { duration: 0, video: [], audio: [], subs: [], chapters: [] };
   const dm = text.match(/Duration: (\d+):(\d+):([\d.]+)/);
   if (dm) res.duration = +dm[1] * 3600 + +dm[2] * 60 + +dm[3];
   let last = null;
@@ -401,6 +401,7 @@ function parseProbe(text){
       else res.subs.push(s);
       last = s; continue;
     }
+    const cm = l.match(/^\s*Chapter #\d+:\d+: start ([\d.]+), end ([\d.]+)/); if (cm) { last = { start: +cm[1], end: +cm[2], title: "" }; res.chapters.push(last); continue; }
     if (/^\s*Stream #/.test(l)) { last = null; continue; }
     if (/DOVI configuration record/.test(l) && res.video.length) {
       const vs = res.video[res.video.length - 1], pm = l.match(/profile:\s*(\d+)/);
